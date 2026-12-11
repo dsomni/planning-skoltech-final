@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- planbench ---
+data/
+results/runs/
+results/index.parquet
+*.mp4
+*.gif
+.ipynb_checkpoints/
+!results/frozen/*.gif

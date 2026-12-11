@@ -1,0 +1,80 @@
+[project]
+name = "planbench"
+version = "0.1.0"
+description = "Benchmarking AORRTC baselines and variants on custom and MotionBenchMaker tasks"
+readme = "README.md"
+requires-python = ">=3.13"
+license = { text = "MIT" }
+authors = [{ name = "Planning Algorithms final project" }]
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.11",
+    "matplotlib>=3.8",
+    "seaborn>=0.13",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "shapely>=2.0",
+    "pyyaml>=6.0",
+    "tqdm>=4.66",
+    "rich>=13.0",
+    "pillow>=10.0",
+]
+
+[project.optional-dependencies]
+viz3d = ["plotly>=5.24"]
+ompl = ["ompl>=2.0.3"]
+gym = ["gymnasium-robotics>=1.4.2"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.17.0",
+    "ty>=0.0.95",
+    "pre-commit>=4.0",
+    "nbstripout>=0.7",
+    "ipykernel>=6.29",
+    "jupyterlab>=4.2",
+    "nbformat>=5.10",
+    "nbclient>=0.10",
+    "nbconvert>=7.16",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/planbench"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-include = ["*.ipynb"]
+fix = true
+
+[tool.ruff.format]
+# Notebook code is generated and executed by scripts/build_notebooks.py; keep
+# formatting stable so executed outputs stay in sync with the source cells.
+exclude = ["*.ipynb", "*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["E501", "B008", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
+"*.ipynb" = ["E402", "F401", "I001"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "slow: long-running tests",
+    "ompl: requires the optional ompl package",
+    "mbm: requires downloaded MotionBenchMaker data",
+    "gym: requires the optional gymnasium-robotics package",
+]

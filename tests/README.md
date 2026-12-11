@@ -1,0 +1,36 @@
+# Tests
+
+Run everything (optional extras included):
+
+```bash
+uv run pytest
+```
+
+Fast core tests only:
+
+```bash
+uv run pytest -m "not slow and not ompl and not mbm"
+```
+
+## Markers
+
+| Marker | Meaning |
+|---|---|
+| `slow` | Long-running or timing-sensitive checks |
+| `ompl` | Requires the optional `ompl` package |
+| `mbm` | Requires `scripts/fetch_mbm.py` data |
+| `gym` | Requires the optional `gym` extra (PointMaze) |
+
+## Files
+
+| File | Checks |
+|---|---|
+| `test_envs.py` | Flat terrain cost, admissible terrain bound, quadrature convergence, circle obstacle, SE(2) wrapping, PointMaze query |
+| `test_planners.py` | RRT-Connect near-straight path, obstacle avoidance, AORRTC monotone improvements, terrain vs planar control, vanilla vs patched counters, SE(2) planning |
+| `test_store.py` | Content-addressed round trip, cache hit, step-function metrics, summary columns |
+| `test_mbm.py` | Panda URDF/FK, `box` query validity, 7-DoF planning and validation |
+| `test_ompl.py` | Distributional parity with OMPL RRT-Connect and AORRTC on a flat+obstacle task |
+
+Every planner result in the notebooks is also revalidated by
+`planbench.core.validate.validate_path`, independently of the planner that
+produced it.

@@ -1,0 +1,92 @@
+"""Planner regression tests: correctness, monotonicity, and validation."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from planbench.core.planner import Budget
+from planbench.core.validate import validate_path
+from planbench.envs import make_moonwalker_task, make_se2_task
+from planbench.planners import AORRTC, AORRTCTerrain, AORRTCVanilla, RRTConnect
+
+
+def _assert_valid(task, result) -> None:
+    assert result.solved
+    validation = validate_path(
+        task.space, task.objective, result.best_path, start=task.start, goal=task.goal
+    )
+    assert validation.valid, validation.reason
+    np.testing.assert_allclose(validation.cost, result.best_event.cost, rtol=1e-6)
+
+
+def test_rrt_connect_finds_near_straight_path_on_flat() -> None:
+    task = make_moonwalker_task(flat=True)
+    result = RRTConnect(task, seed=0, range=0.5, simplify=True).solve(Budget(max_work=3000))
+    _assert_valid(task, result)
+    # The unobstructed optimum is the straight line of length 8.
+    assert result.best_cost <= 8.05
+
+
+def test_rrt_connect_avoids_obstacle() -> None:
+    task = make_moonwalker_task(flat=True, obstacles=((0.0, 0.0, 0.5),))
+    result = RRTConnect(task, seed=0, range=0.5, simplify=True).solve(Budget(max_work=3000))
+    _assert_valid(task, result)
+    assert result.best_cost > 8.0
+    assert result.best_cost < 10.0
+
+
+def test_aorttc_improves_monotonically() -> None:
+    task = make_moonwalker_task(flat=False)
+    result = AORRTC(task, seed=0, range=0.5).solve(Budget(max_time=1.5))
+    _assert_valid(task, result)
+    costs = [event.cost for event in result.events]
+    assert costs == sorted(costs, reverse=True)
+    assert costs[-1] < costs[0]
+    assert result.stats.first_solution_time <= result.events[-1].time
+
+
+def test_aorttc_terrain_beats_planar_baseline() -> None:
+    """The terrain-aware planner should find a lower surface cost than a planner
+    that only optimises horizontal distance on the same height field."""
+    terrain_task = make_moonwalker_task(flat=False, objective="terrain")
+    planar_task = make_moonwalker_task(flat=False, objective="path_length")
+    terrain = AORRTC(terrain_task, seed=0, range=0.5).solve(Budget(max_time=2.0))
+    planar = AORRTC(planar_task, seed=0, range=0.5).solve(Budget(max_time=2.0))
+    _assert_valid(terrain_task, terrain)
+    _assert_valid(planar_task, planar)
+    # Rescore both paths with the terrain objective.
+    terrain_cost = terrain_task.objective.path_cost(terrain.best_path)
+    planar_cost = terrain_task.objective.path_cost(planar.best_path)
+    assert terrain_cost <= planar_cost + 0.15
+
+
+def test_aorttc_on_se2() -> None:
+    task = make_se2_task()
+    result = AORRTC(task, seed=0, range=0.5).solve(Budget(max_time=1.5))
+    _assert_valid(task, result)
+    assert result.best_cost < 9.0
+
+
+def test_vanilla_and_patched_aorttc_counters() -> None:
+    """The two cost modes are distinct and expose their estimator usage."""
+    task = make_moonwalker_task(flat=False)
+    vanilla = AORRTCVanilla(task, seed=0, range=0.5).solve(Budget(max_time=1.0))
+    patched = AORRTCTerrain(task, seed=0, range=0.5).solve(Budget(max_time=1.0))
+    _assert_valid(task, vanilla)
+    _assert_valid(task, patched)
+    # Vanilla stores c_hat, so it must query the cheap bound many times and
+    # spend very few exact integrals on path costs.
+    assert vanilla.stats.edge_bound_calls > 0
+    assert vanilla.stats.edge_cost_calls >= 1
+    # The patch charges exact costs for accepted edges, so it performs many
+    # more surface integrals than vanilla.
+    assert patched.stats.edge_cost_calls > vanilla.stats.edge_cost_calls
+    assert patched.stats.integral_evals > 0
+
+
+def test_invalid_cost_mode_rejected() -> None:
+    task = make_moonwalker_task(flat=True)
+    import pytest
+
+    with pytest.raises(ValueError):
+        AORRTC(task, cost_mode="not-a-mode")
