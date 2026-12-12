@@ -13,6 +13,7 @@ active budget. ``c_hat`` is used only as an admissible filter.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,9 +21,10 @@ import numpy as np
 from numpy.typing import NDArray
 
 from planbench.core.path import as_path, simplify_path
-from planbench.core.planner import Capabilities, Planner
+from planbench.core.planner import Capabilities, Planner, RunResult
 from planbench.core.space import State
 from planbench.core.tree import Tree
+from planbench.core.validate import validate_path
 from planbench.planners.common import join_paths, sample_valid, steer
 
 INF = float("inf")
@@ -57,17 +59,43 @@ class StagnationRelaxation:
     patience: int = 2
 
     def __call__(self, incumbent: float, no_improvement: int) -> float:
-        return self.factor * incumbent if no_improvement >= self.patience else incumbent
+        # A pulse lasts one batch. Even after an unsuccessful pulse the next
+        # batch is strict, and a fresh improvement clears the counter.
+        pulse = no_improvement % (self.patience + 1) == self.patience
+        return self.factor * incumbent if pulse else incumbent
 
 
-def make_bound_policy(spec: str | Any) -> Any:
+@dataclass
+class AdaptiveRelaxation:
+    """Increase slack with consecutive stalls, taper it near the deadline."""
+
+    epsilon: float = 0.2
+    saturation: int = 5
+
+    def __call__(self, incumbent: float, no_improvement: int, spent: float) -> float:
+        # Both factors are in [0, 1], so the extra search allowance cannot
+        # exceed epsilon times the incumbent. Acceptance is always strict.
+        stall_fraction = min(1.0, no_improvement / self.saturation)
+        remaining = max(0.0, 1.0 - spent)
+        return incumbent * (1.0 + self.epsilon * stall_fraction * remaining)
+
+
+def make_bound_policy(
+    spec: str | Any, *, epsilon: float | None = None, patience: int = 2, saturation: int = 5
+) -> Any:
     """Resolve a string/object bound policy."""
     if not isinstance(spec, str):
+        if not callable(spec):
+            raise ValueError("bound_policy must be a policy name or callable")
         return spec
     if spec == "strict":
         return StrictBound()
+    if spec == "fixed":
+        return FixedRelaxation(0.1 if epsilon is None else epsilon)
     if spec == "stagnation":
-        return StagnationRelaxation()
+        return StagnationRelaxation(1.0 + (0.1 if epsilon is None else epsilon), patience)
+    if spec == "adaptive":
+        return AdaptiveRelaxation(0.2 if epsilon is None else epsilon, saturation)
     raise ValueError(f"unknown bound policy {spec!r}")
 
 
@@ -88,12 +116,27 @@ class AORRTC(Planner):
         simplify: bool = True,
         simplify_iters: int = 150,
         bound_policy: str | Any = "strict",
+        batch_size: int | None = None,
+        epsilon: float | None = None,
+        patience: int = 2,
+        saturation: int = 5,
         metric_p: float = 2.0,
         metric_alpha: float = 1.0,
         cost_mode: str = "exact",
     ) -> None:
         if cost_mode not in {"exact", "estimate"}:
             raise ValueError("cost_mode must be 'exact' or 'estimate'")
+        for label, value in (
+            ("batch_size", batch_size),
+            ("patience", patience),
+            ("saturation", saturation),
+        ):
+            if label == "batch_size" and value is None:
+                continue
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise ValueError(f"{label} must be a positive integer")
+        if epsilon is not None and (not np.isfinite(epsilon) or epsilon < 0):
+            raise ValueError("epsilon must be finite and nonnegative")
         super().__init__(
             task,
             seed=seed,
@@ -101,6 +144,10 @@ class AORRTC(Planner):
             simplify=simplify,
             simplify_iters=simplify_iters,
             bound_policy=bound_policy if isinstance(bound_policy, str) else "custom",
+            batch_size=batch_size,
+            epsilon=epsilon,
+            patience=patience,
+            saturation=saturation,
             metric_p=metric_p,
             metric_alpha=metric_alpha,
             cost_mode=cost_mode,
@@ -108,7 +155,16 @@ class AORRTC(Planner):
         self.range = float(range)
         self.simplify = bool(simplify)
         self.simplify_iters = int(simplify_iters)
-        self.bound_policy = make_bound_policy(bound_policy)
+        self.bound_policy = make_bound_policy(
+            bound_policy, epsilon=epsilon, patience=patience, saturation=saturation
+        )
+        self.batch_size = batch_size
+        self._batch_end: int | None = None
+        self._batches = 0
+        self._activations = 0
+        self._relaxed_candidates = 0
+        self._relaxed_improvements = 0
+        self._shortcut_time = 0.0
         from planbench.core.metric import NeighborMetric
 
         self.metric = NeighborMetric(p=metric_p, alpha=metric_alpha)
@@ -119,6 +175,24 @@ class AORRTC(Planner):
         self._nodes_goal = 0
 
     # ------------------------------------------------------------------ search
+    def _search_exhausted(self) -> bool:
+        """Check local allowance as well as the entire run, including CONNECT."""
+        assert self.tracker is not None
+        return self._exhausted() or (
+            self._batch_end is not None and self.tracker.work >= self._batch_end
+        )
+
+    def _next_bound(self, best_cost: float, stalled: int) -> float:
+        """Evaluate the policy once at the start of each refinement batch."""
+        assert self.tracker is not None
+        if isinstance(self.bound_policy, AdaptiveRelaxation):
+            budget = self.tracker.budget
+            # With two limits, the first to run out determines the deadline.
+            work = self.tracker.work / budget.max_work if budget.max_work else 0.0
+            elapsed = self.tracker.elapsed() / budget.max_time if budget.max_time else 0.0
+            return self.bound_policy(best_cost, stalled, max(work, elapsed))
+        return self.bound_policy(best_cost, stalled)
+
     def _step_cost(self, a: State, b: State) -> float:
         """Stored cost of one edge.
 
@@ -224,7 +298,7 @@ class AORRTC(Planner):
         """Greedily extend the opposite tree with the remaining global budget."""
         status, index, cost = ADVANCED, -1, 0.0
         while status == ADVANCED:
-            if self._exhausted():
+            if self._search_exhausted():
                 return TRAPPED, index, cost
             status, index, cost = self._extend_bounded(
                 tree,
@@ -247,7 +321,7 @@ class AORRTC(Planner):
         """Valid sample plus its sampled cost budget (inf when unbounded)."""
         space = self.task.space
         for _ in range(1000):
-            if self._exhausted():
+            if self._search_exhausted():
                 return None
             q = sample_valid(space, self.rng)
             if q is None:
@@ -273,7 +347,7 @@ class AORRTC(Planner):
         tree_a, tree_b = start_tree, goal_tree
         a_is_start = True
 
-        while not self._exhausted():
+        while not self._search_exhausted():
             if a_is_start:
                 root_a, other_root_a = self.task.start, self.task.goal
                 root_b = self.task.goal
@@ -324,45 +398,94 @@ class AORRTC(Planner):
         return None
 
     # ------------------------------------------------------------------ anytime
+    def _accept(self, path: NDArray[np.float64], cost: float, best_cost: float) -> float:
+        """Only complete, independently validated improvements become events."""
+        if cost >= best_cost - 1e-12:
+            return best_cost
+        check = validate_path(
+            self.task.space, self.task.objective, path, start=self.task.start, goal=self.task.goal
+        )
+        # A shortcut interrupted by the deadline may return a path prefix.
+        if check.valid and check.cost < best_cost - 1e-12:
+            self._emit(path, verified_cost=check.cost)
+        return self.events[-1].cost if self.events else best_cost
+
+    def _process_candidate(
+        self, path: NDArray[np.float64], best_cost: float, relaxed: bool
+    ) -> float:
+        """Measure whether a path excluded by the strict bound leads to a win."""
+        raw_cost = self.task.objective.path_cost(path)
+        over_bound = relaxed and raw_cost > best_cost + 1e-9
+        self._relaxed_candidates += int(over_bound)
+        previous = best_cost
+        best_cost = self._accept(path, raw_cost, best_cost)
+        if self.simplify and not self._exhausted():
+            started = time.perf_counter()
+            simplified = simplify_path(
+                self.task.space,
+                self.task.objective,
+                as_path(path),
+                self.rng,
+                max_iters=self.simplify_iters,
+                budget=self.tracker,
+            )
+            self._shortcut_time += time.perf_counter() - started
+            best_cost = self._accept(
+                simplified, self.task.objective.path_cost(simplified), best_cost
+            )
+        self._relaxed_improvements += int(over_bound and best_cost < previous)
+        return best_cost
+
     def _solve(self) -> str:
+        assert self.tracker is not None
         best_cost = INF
         no_improvement = 0
+        # Every supported objective dominates direct configuration distance.
+        lower_bound = self.task.space.distance(self.task.start, self.task.goal)
 
         while not self._exhausted():
-            if best_cost == INF:
-                path = self._bidirectional_search(INF, cost_bounded=False)
-            else:
-                search_bound = self.bound_policy(best_cost, no_improvement)
-                path = self._bidirectional_search(search_bound, cost_bounded=True)
-            if path is None:
-                if not self._exhausted():
-                    no_improvement += 1
-                continue
-
-            simplified = path
-            if self.simplify:
-                simplified = simplify_path(
-                    self.task.space,
-                    self.task.objective,
-                    as_path(path),
-                    self.rng,
-                    max_iters=self.simplify_iters,
-                    budget=self.tracker,
-                )
-
-            improved = False
-            # A relaxed search may return a path worse than the incumbent; only
-            # a simplification that beats the incumbent is accepted. This keeps
-            # the incumbent cost monotonically non-increasing.
-            for candidate in (path, simplified):
-                cost = self.task.objective.path_cost(candidate)
-                if cost < best_cost - 1e-12:
-                    best_cost = cost
-                    self._emit(candidate)
-                    improved = True
-            no_improvement = 0 if improved else no_improvement + 1
+            if best_cost <= lower_bound + 1e-12:
+                return "lower_bound"
+            bounded = best_cost < INF
+            previous = best_cost
+            search_bound = self._next_bound(best_cost, no_improvement) if bounded else INF
+            relaxed = search_bound > best_cost
+            self._batches += int(bounded)
+            self._activations += int(relaxed)
+            # First solution uses the original unbounded search. Subsequent
+            # batches restart both trees under the same rules for all policies.
+            self._batch_end = (
+                self.tracker.work + self.batch_size if bounded and self.batch_size else None
+            )
+            while not self._search_exhausted():
+                start_work = self.tracker.work
+                path = self._bidirectional_search(search_bound, cost_bounded=bounded)
+                if path is None:
+                    # Sampling itself does not consume extension work. A wholly
+                    # unsuccessful sample loop must not spin on work-only runs.
+                    if self.tracker.work == start_work and not self._exhausted():
+                        return "sampling_stalled"
+                    if self._batch_end is None:
+                        break
+                    continue
+                best_cost = self._process_candidate(path, best_cost, relaxed)
+                # An improvement immediately tightens the next bound. Failed
+                # candidates consume the remaining batch before a new pulse.
+                if best_cost < previous or self._batch_end is None:
+                    break
+            no_improvement = 0 if best_cost < previous else no_improvement + 1
 
         return "timeout"
+
+    def _finalize(self, status: str) -> RunResult:
+        """Attach diagnostic counts to the shared run record."""
+        result = super()._finalize(status)
+        result.stats.batches = self._batches
+        result.stats.relaxation_activations = self._activations
+        result.stats.relaxed_candidates = self._relaxed_candidates
+        result.stats.relaxed_improvements = self._relaxed_improvements
+        result.stats.shortcut_time = self._shortcut_time
+        return result
 
 
 class AORRTCVanilla(AORRTC):

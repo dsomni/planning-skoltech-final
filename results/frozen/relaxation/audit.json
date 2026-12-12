@@ -1,0 +1,18 @@
+{
+  "source_hash": "a0fe40c7c9ee04fe",
+  "unique_runs": 4910,
+  "main_rows": 4830,
+  "sensitivity_rows": 90,
+  "reused_rows": 10,
+  "events": 25649,
+  "paired_work_groups": 210,
+  "plotted_paths_verified": 27,
+  "invalid_paths": 0,
+  "solved": 4271,
+  "panda_work_followup": {
+    "unique_runs": 180,
+    "paired_work_groups": 60,
+    "solved": 135
+  },
+  "work_traces_replayed": 14
+}

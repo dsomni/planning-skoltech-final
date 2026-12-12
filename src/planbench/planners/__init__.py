@@ -6,6 +6,7 @@ optional reference oracle and is never mixed into timing comparisons.
 
 from planbench.planners.aorttc import (
     AORRTC,
+    AdaptiveRelaxation,
     AORRTCTerrain,
     AORRTCVanilla,
     FixedRelaxation,
@@ -18,6 +19,7 @@ __all__ = [
     "AORRTC",
     "AORRTCTerrain",
     "AORRTCVanilla",
+    "AdaptiveRelaxation",
     "FixedRelaxation",
     "RRTConnect",
     "StagnationRelaxation",

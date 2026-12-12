@@ -1,6 +1,6 @@
 # Notebooks
 
-Four executed notebooks, one per task. Each contains its query definition, a
+The first four notebooks cover one task each. Each contains its query definition, a
 results table, an anytime curve, and a path visualisation. Outputs are committed
 so the deliverable can be read without rerunning anything.
 
@@ -10,6 +10,7 @@ so the deliverable can be read without rerunning anything.
 | `02_se2_piano.ipynb` | `1.2 x 0.6` rectangle in an L-corridor; angle wrapping | — |
 | `03_point_maze.ipynb` | `PointMaze_UMaze-v3`, seed 13; Gymnasium-rendered GIF | `gym` |
 | `04_mbm_panda.ipynb` | MotionBenchMaker Panda `box`, index 1; 3-D plotly scene | `viz3d` + MBM data |
+| [05_bound_relaxation.ipynb](05_bound_relaxation.ipynb) | Seven AORRTC policies across all tasks and a Panda follow-up | [Frozen data and instructions](../experiments/README.md) |
 
 ## Run
 
@@ -29,7 +30,7 @@ uv run jupyter nbconvert --to notebook --execute --inplace \
   --ExecutePreprocessor.kernel_name=planbench notebooks/03_point_maze.ipynb
 ```
 
-To regenerate and execute all four from source:
+To regenerate and execute notebooks 01–04 from source:
 
 ```bash
 uv run python scripts/build_notebooks.py
@@ -38,6 +39,9 @@ uv run python scripts/build_notebooks.py
 The builder reuses cached runs from `results/runs/`; delete that directory to
 force a full rerun. A cold run takes a few minutes (the Panda notebook dominates
 because the 7-DoF collision check is pure Python).
+
+Run `uv run python scripts/analyze_relaxation.py` to regenerate notebook 05
+and its figures from the frozen RunStore exports.
 
 ## Outputs
 

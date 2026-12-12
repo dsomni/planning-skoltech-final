@@ -45,3 +45,26 @@ classes make the experimental condition visible in run records.
 Every objective now counts exact-cost and bound evaluations. `RunStats` exposes
 `edge_cost_calls`, `edge_bound_calls`, and `integral_evals`; the moonwalker
 notebook reports them side by side for vanilla and patched AORRTC.
+
+## 2026-12-12 — Duvan branch, cost-bound experiment
+
+All seven settings share the unbounded initial search and the exact objective.
+The unbatched strict reference keeps the original bound schedule. This revision
+validates each candidate improvement before emission and rejects late events
+in all AORRTC arms. This prevents a truncated simplification prefix from winning.
+Earlier wall-clock results from other revisions are outside this comparison.
+
+A 128-attempt refinement batch includes CONNECT work. An improvement ends
+the batch early and tightens the next bound. A strict batched control shares
+tree restarts with each relaxed policy. After two non-improving batches the
+stagnation policy permits 10% slack for one batch, then returns to strict.
+Adaptive slack is 0.20 × min(stalled / 5, 1) × (1 − spent fraction).
+The search allowance changes, but only a validated strict improvement can
+replace the incumbent. A direct-distance lower bound or a sample loop with
+no extension progress terminates work-only runs that could otherwise spin.
+Finite restarts and these stopping rules have no new optimality proof.
+
+The proposal's bookshelf_small and table_pick goals fail the local collision
+model. We retained its geometry and used held-out box and cage requests.
+The independent geometric sensitivity check re-evaluates final paths after
+the experiment and leaves every original event and solve denominator intact.

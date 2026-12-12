@@ -10,8 +10,9 @@ optional MotionBenchMaker (Panda) smoke test.
 
 **Status:** Phases 0–3 are implemented: four tasks, Python RRT-Connect and
 AORRTC, the terrain-cost patch, an OMPL oracle, and four executed notebooks with
-tables/plots. Phase 4 (bound-relaxation, neighbour-metric and clearance sweeps)
-is next; the seams are already in place.
+tables/plots. The [Phase 4 bound study](progress/duvan.md) compares seven
+configurations with fixed work and time budgets. The neighbour-metric and
+clearance sweeps remain separate work.
 
 ---
 
@@ -189,7 +190,7 @@ experiments/   reserved for Phase-4 YAML experiment configs
 | Module | Contents |
 |---|---|
 | `rrt_connect.py` | Bidirectional satisficing RRT-Connect (+ optional shortcutting) |
-| `aorttc.py` | Anytime AORRTC: augmented NN, sampled cost budgets, parent resampling, informed rejection sampling. `AORRTCVanilla` stores `c_hat` (published pseudocode), `AORRTCTerrain` stores exact `c` (terrain patch); `StrictBound`/`FixedRelaxation`/`StagnationRelaxation` |
+| `aorttc.py` | Anytime AORRTC with augmented NN, sampled cost budgets, parent resampling and informed rejection sampling. `AORRTCVanilla` stores `c_hat` (published pseudocode). `AORRTCTerrain` stores exact `c` (terrain patch). Bounds include `StrictBound`, `FixedRelaxation`, `StagnationRelaxation` and `AdaptiveRelaxation`. |
 | `ompl_adapter.py` | Optional OMPL oracle wrapper (`RRTConnect`, `RRTstar`, `AORRTC`); not for timing comparisons |
 | `common.py` | `steer`, valid sampling, path joining |
 
@@ -254,7 +255,7 @@ planner:
 
 | Experimental axis | Seam |
 |---|---|
-| bound relaxation | `AORRTC(bound_policy=...)` (`StrictBound`, `FixedRelaxation`, `StagnationRelaxation`) |
+| bound relaxation | `AORRTC(bound_policy="adaptive", batch_size=128)` supports strict, fixed, stagnation and adaptive bounds |
 | neighbour ranking | `NeighborMetric(p, alpha)` |
 | cost model (terrain, clearance) | `Objective` |
 | geometry (SE(2), joint space) | `Space` |
@@ -274,6 +275,7 @@ validation).
 | [`notebooks/02_se2_piano.ipynb`](notebooks/02_se2_piano.ipynb) | SE(2) L-corridor | RRT-Connect, AORRTC |
 | [`notebooks/03_point_maze.ipynb`](notebooks/03_point_maze.ipynb) | PointMaze fixed seed | RRT-Connect, AORRTC, Gymnasium renderer |
 | [`notebooks/04_mbm_panda.ipynb`](notebooks/04_mbm_panda.ipynb) | MotionBenchMaker Panda smoke test | RRT-Connect, AORRTC, plotly |
+| [`notebooks/05_bound_relaxation.ipynb`](notebooks/05_bound_relaxation.ipynb) | Held-out cost-bound study across four environments | [Reproduction steps](experiments/README.md) |
 
 Curated figures and animations are in `results/frozen/`; see
 [`results/frozen/README.md`](results/frozen/README.md) for a one-page summary.

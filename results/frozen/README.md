@@ -4,6 +4,10 @@ All numbers below come from the executed notebooks in `notebooks/` and the
 content-addressed runs in `results/runs/` (git-ignored). The notebooks contain
 the full tables, anytime curves, and path figures.
 
+The [Phase 4 cost-bound study](../../progress/duvan.md) has a separate
+[results directory](relaxation/). It uses different queries and budgets
+from the initial four notebooks below.
+
 ## Moonwalker-2D (terrain cost)
 
 Budget 1.5 s, seeds 0–2, start `(-4, 0)`, goal `(4, 0)`.
