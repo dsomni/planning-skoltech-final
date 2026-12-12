@@ -8,11 +8,74 @@ small, fully controllable tasks. The long-term goal is a fair, reproducible
 comparison of AORRTC variants with RRT-Connect and RRT\* baselines, with an
 optional MotionBenchMaker (Panda) smoke test.
 
-**Status:** Phases 0–3 are implemented: four tasks, Python RRT-Connect and
-AORRTC, the terrain-cost patch, an OMPL oracle, and four executed notebooks with
-tables/plots. The [Phase 4 bound study](progress/duvan.md) compares seven
-configurations with fixed work and time budgets. The neighbour-metric and
-clearance sweeps remain separate work.
+Phases 0–3 provide the four tasks, Python planners, terrain-cost patch and
+OMPL oracle. This branch adds the Phase 4 cost-bound study. The neighbour
+metric and clearance studies remain separate work.
+
+## Phase 4 · Did relaxing the cost bound help?
+
+**We found no clear advantage for our adaptive rule. We recommend keeping
+the original strict schedule for the budgets tested.** On Moonwalker the
+original returned a cheaper path in 59 of 60 paired one-second trials.
+
+We tested whether a temporarily longer path could become cheaper after
+shortcutting. We compared seven settings of the same Python AORRTC planner.
+The original schedule has no fixed restart interval. The other six cap each
+refinement batch at 128 extension attempts. One keeps the bound strict, three
+allow fixed slack of 5%, 10% or 20%, one relaxes after two stalled batches,
+and our adaptive rule increases slack during stalls and reduces it as the
+budget runs out. All seven share the same validation and deadline checks
+added on this branch. Only a strictly cheaper valid path replaces the best path.
+
+### Results at one second
+
+The primary comparison isolates the effect of adaptive slack by keeping the
+restart rule the same. The second comparison measures the combined effect of
+changing the bound and adding the restart cap.
+
+| Task | Adaptive solved | Adaptive savings vs strict batches | Adaptive savings vs original |
+|---|---:|---:|---:|
+| Moonwalker | 60/60 | +0.23% [−0.29, +0.79] | −1.15% [−1.49, −0.87] |
+| SE(2) piano | 60/60 | 0.00% [0.00, +0.35] | 0.00% [−0.32, 0.00] |
+| PointMaze | 60/60 | 0.00% [−0.81, +0.27] | −0.72% [−1.23, −0.09] |
+| Panda | 40/60 | 0.00% [0.00, 0.00] | 0.00% [0.00, 0.00] |
+
+Each task used three held-out queries and 20 seeds per query. **Negative
+savings mean the adaptive paths were more expensive.** We report the median of
+`100 × (1 − adaptive cost / reference cost)` over pairs solved by both methods.
+Brackets give 95% bootstrap intervals in percentage points, resampling whole
+seeds 2,000 times. All four primary intervals include zero. A zero median
+can hide individual wins and losses.
+
+### What the experiments established
+
+- **Individual improvements did not add up to a better final result.**
+  On Moonwalker, shortcutting turned 123 of 3,403 candidates above the
+  current bound into improvements for adaptive search. Fixed 10% slack
+  increased median paired cost by 36.1% against strict batches on that task.
+  We tested one restart cap, so we cannot generalize to other restart schedules.
+- **The one-second Panda trials never activated adaptive slack.** We then
+  added a separate exploratory comparison with a cap of 1,000 extensions.
+  All three methods solved 45/60. Adaptive slack activated in 12/60 runs
+  and produced no candidate above the strict bound. The local sphere model
+  rejected every tested goal in `bookshelf_small` and `table_pick`, so the
+  conclusions cover only three requests from `box` and `cage`.
+- **The standard collision checks missed some conflicts.** Across all seven
+  settings, 1,538 of 1,680 one-second trials returned a path. A
+  [finer check](results/frozen/relaxation/geometry_summary.csv) rejected
+  78 of those paths (5.1%) — 34 in PointMaze, 16 in the piano task and
+  28 in Panda. The table retains the original scores. Restricting comparisons
+  to paths that passed both checks left the recommendation unchanged.
+  We did not change the collision model or establish continuous safety.
+
+The [study](progress/duvan.md) covers **4,910 unique runs plus 180 exploratory
+Panda runs**. We tested 100 ms and 1 s deadlines alongside separate extension
+budgets. Ten workers shared one machine, so timing depends on load. Reusing
+trees across batches and testing 5 s or 10 s deadlines remain open questions.
+The [notebook](notebooks/05_bound_relaxation.ipynb) includes the other budgets,
+plots and diagnostic counts. See the [paired results](results/frozen/relaxation/summary.csv),
+[original comparison](results/frozen/relaxation/vs_original.csv) and
+[reproduction instructions](experiments/README.md).
 
 ---
 
@@ -60,8 +123,8 @@ pinned commit, verifies SHA-256 checksums, and extracts them under
 uv run python -m ipykernel install --user --name planbench --display-name "planbench"
 ```
 
-The generated notebooks declare this kernel. You can also let
-`scripts/build_notebooks.py` use it directly.
+Notebooks 01–04 use this kernel. Notebook 05 can be rebuilt directly from
+the committed tables with the command below.
 
 ---
 
@@ -119,10 +182,15 @@ nearest-neighbour filters), plus `integral_evals` for the terrain objective.
 uv run python scripts/build_notebooks.py
 ```
 
-This regenerates all four notebooks from `scripts/build_notebooks.py`, executes
-them with the `planbench` kernel (using cached runs where possible), and writes
-the executed notebooks back to `notebooks/`. To force a full rerun, remove
-`results/runs/` first. Curated figures and GIFs land in `results/frozen/`.
+This rebuilds notebooks 01–04 with the `planbench` kernel, reusing cached
+runs where possible. Curated figures and GIFs land in `results/frozen/`.
+
+To rebuild notebook 05, its figures and an offline HTML copy from the
+committed tables without rerunning the planners, use
+
+```bash
+uv run python scripts/analyze_relaxation.py
+```
 
 You can also execute one notebook manually:
 
@@ -153,14 +221,14 @@ src/planbench/
   planners/    Python planners and OMPL adapter
   eval/        run store, harness, metrics, statistics
   viz/         2-D/3-D plots, animations, Gymnasium renderer
-scripts/       data fetch and notebook builder
-notebooks/     four executed deliverable notebooks
+scripts/       data fetch, experiment runners, audits and notebook builders
+notebooks/     four task notebooks and the executed cost-bound study
 tests/         analytic, planner, store and parity tests
 docs/          experiment protocol, decisions
 results/       generated runs (ignored) and frozen figures/summary
 materials/     paper, proposals, reference-implementation provenance
 progress/      per-person progress notes
-experiments/   reserved for Phase-4 YAML experiment configs
+experiments/   Phase 4 YAML design and reproduction instructions
 ```
 
 ### `core/` — the planner-facing contract
@@ -216,13 +284,13 @@ experiments/   reserved for Phase-4 YAML experiment configs
 
 | Path | Purpose |
 |---|---|
-| [`scripts/`](scripts/README.md) | `fetch_mbm.py`, `build_notebooks.py` |
-| [`notebooks/`](notebooks/README.md) | four executed notebooks: moonwalker, SE(2), maze, MBM |
+| [`scripts/`](scripts/README.md) | Data fetch, notebook builders, experiment runner and audits |
+| [`notebooks/`](notebooks/README.md) | Four task notebooks and the cross-task cost-bound study |
 | `tests/` | geometry/cost/wrapping, planner invariants, store, MBM, OMPL parity |
 | `docs/` | [protocol](docs/experiment-protocol.md), [decisions](docs/decisions.md) |
 | `materials/` | paper/proposals; see [`materials/reference_implementations/README.md`](materials/reference_implementations/README.md) for provenance |
 | `progress/` | per-person notes; see [`progress/README.md`](progress/README.md) |
-| `experiments/` | reserved for Phase-4 YAML configs; current experiments are notebooks |
+| [`experiments/`](experiments/README.md) | Phase 4 cost-bound design and reproduction instructions |
 
 ---
 
@@ -241,7 +309,7 @@ pseudocode baseline. The patch is implemented in
 | truncated step: remaining global budget `cmax - h_hat(x_new)` | `_extend_bounded`: `budget_cap = cmax - distance(other_root, x_new)` |
 | connecting tree: residual budget `cmax - G_a(x)` | `_connect_bounded(..., remaining=cmax - g_new)` |
 | join only if `G_a(x) + G_b(x) < cmax` | `_bidirectional_search` checks the exact `objective.path_cost(path)` |
-| simplify, keep the cheaper valid path, strict improvement | `_solve` simplifies each candidate and emits only strict improvements |
+| simplify, keep the cheaper valid path, strict improvement | `_process_candidate` and `_accept` check endpoints, validity and cost before recording improvements |
 
 `Objective` now counts exact and bound evaluations. `RunStats` exposes
 `edge_cost_calls`, `edge_bound_calls`, and `integral_evals`, so the vanilla and
@@ -298,9 +366,14 @@ The maze animation (`maze_gym_path.gif`) uses Gymnasium's own MuJoCo renderer.
 
 ## 8. Experiment protocol
 
-All reported numbers follow [`docs/experiment-protocol.md`](docs/experiment-protocol.md):
-fixed seeds, paired queries, work- and time-based budgets reported separately,
-independent path validation, and confidence intervals instead of single runs.
+The [experiment protocol](docs/experiment-protocol.md) describes the project
+targets. The [Phase 4 design](experiments/README.md) documents the actual
+queries, seeds, budgets and comparisons. The optional OMPL RRT-Connect test
+previously compared one simplified Python path with one raw OMPL path and
+gave inconsistent results. We changed it to compare median costs over 30
+unsimplified paths per implementation, retaining the 20% tolerance.
+This smoke test uses different budget types and does not establish full
+fixed-work parity. The seven-policy study uses only Python AORRTC.
 Architecture decisions are recorded in [`docs/decisions.md`](docs/decisions.md).
 
 ---
