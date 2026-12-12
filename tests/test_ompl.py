@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from statistics import median
+
 import pytest
 
 from planbench.core.planner import Budget
@@ -21,15 +23,24 @@ def _ompl_available() -> bool:
 
 @pytest.mark.skipif(not _ompl_available(), reason="ompl extra not installed")
 def test_rrtconnect_matches_ompl_distributionally() -> None:
+    """Compare two samples of unsimplified first solutions on the same task."""
     from planbench.planners import RRTConnect
     from planbench.planners.ompl_adapter import OMPLPlanner
 
     task = make_moonwalker_task(flat=True, obstacles=((0.0, 0.0, 0.5),))
-    ours = RRTConnect(task, seed=0, range=0.5, simplify=True).solve(Budget(max_work=5000))
-    ompl = OMPLPlanner(task, seed=0, planner="rrtconnect", range=0.5).solve(Budget(max_time=1.0))
-    assert ours.solved and ompl.solved
-    # Both should find a path that clears the obstacle; exact paths differ.
-    assert abs(ours.best_cost - ompl.best_cost) / ompl.best_cost < 0.2
+    python_costs, ompl_costs = [], []
+    # OMPL's adapter returns the raw path and does not seed the C++ sampler.
+    # Match the postprocessing and compare medians across independent streams.
+    for seed in range(30):
+        ours = RRTConnect(task, seed=seed, range=0.5, simplify=False).solve(Budget(max_work=5000))
+        ompl = OMPLPlanner(task, seed=seed, planner="rrtconnect", range=0.5).solve(
+            Budget(max_time=1.0)
+        )
+        assert ours.solved and ompl.solved
+        python_costs.append(ours.best_cost)
+        ompl_costs.append(ompl.best_cost)
+    reference = median(ompl_costs)
+    assert abs(median(python_costs) - reference) / reference < 0.2
 
 
 @pytest.mark.skipif(not _ompl_available(), reason="ompl extra not installed")
