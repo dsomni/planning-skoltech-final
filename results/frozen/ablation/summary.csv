@@ -1,0 +1,8 @@
+variant,solved,pairs better,pairs worse,pairs same,problems better,problems worse,typical change of the median cost [%],median first path time [s],median cost above best known [%]
+full,139/150,,,,,,,2.13,1.94
+rejection sampling,139/150,14,107,29,1,12,+2.4,2.17,5.25
+alpha = 0.25,140/150,36,37,77,4,9,+0.1,2.16,1.96
+alpha = 4,139/150,54,42,54,6,7,0.0,2.16,1.72
+no cheaper parent,149/150,96,53,1,13,2,-0.1,1.44,1.03
+no shortcutting,140/150,61,73,16,7,7,0.0,0.93,1.92
+official placement,149/150,86,63,1,8,7,0.0,1.31,1.58
