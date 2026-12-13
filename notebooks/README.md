@@ -57,5 +57,6 @@ excludes these four files (see `.pre-commit-config.yaml`).
   line. The hill experiment itself has no obstacle.
 - `03_point_maze` treats the environment as a kinematic map; MuJoCo is used only
   to place the point mass and to render the scene.
-- `04_mbm_panda` uses `box`, not `table_pick`: in the spherized model the
-  `table_pick` goal is a grasp pose that collides with the target object.
+- `04_mbm_panda` uses `box`. `table_pick` looked invalid only because the
+  cylinder dimensions were swapped; with the fix its goals are collision-free.
+  The stored outputs of this notebook are from before the fix.

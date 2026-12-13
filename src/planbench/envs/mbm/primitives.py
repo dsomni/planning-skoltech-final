@@ -40,8 +40,8 @@ class Primitive:
             inside = np.minimum(np.max(q, axis=1), 0.0)
             return outside + inside
         if self.kind == "cylinder":
-            # MoveIt cylinder dimensions are [radius, length], axis along local z.
-            radius, length = (float(v) for v in self.dimensions[:2])
+            # MotionBenchMaker stores cylinders as [length, radius], axis along local z.
+            length, radius = (float(v) for v in self.dimensions[:2])
             radial = np.hypot(local[:, 0], local[:, 1]) - radius
             axial = np.abs(local[:, 2]) - 0.5 * length
             outside = np.hypot(np.maximum(radial, 0.0), np.maximum(axial, 0.0))

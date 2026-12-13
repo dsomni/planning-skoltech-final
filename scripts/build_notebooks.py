@@ -543,9 +543,9 @@ def mbm() -> nbformat.NotebookNode:
             """
         ## Notes
 
-        * `table_pick` was not used: in the spherized model every `table_pick` goal we
-          checked collides with the target object, because the goal is a grasp pose. The
-          `box` scene has valid start/goal configurations across the checked indices.
+        * `box` is used for the smoke test. The `table_pick` goals looked invalid only
+          because the cylinder dimensions were swapped in the collision check; with the
+          correct order (`[length, radius]`) they are collision-free.
         * Motion validity uses the same `motion_resolution` sampling as the 2-D tasks;
           the cost is joint-space path length, exactly the objective OMPL AORRTC uses.
         * This is the only 7-DoF run in the project; it is a smoke test, not a comparison.

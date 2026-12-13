@@ -287,7 +287,7 @@ The maze animation (`maze_gym_path.gif`) uses Gymnasium's own MuJoCo renderer.
 |---|---|
 | `ModuleNotFoundError: planbench` after adding `src/planbench` | Rebuild the editable install: `uv sync --reinstall-package planbench`. |
 | OMPL AORRTC reports `Zero-length path` | OMPL 2.0.3 degenerates on an obstacle-free straight line; add a small obstacle for parity tasks. Oracle only. |
-| `table_pick` goals are invalid in the Panda backend | In the spherized model the goal is a grasp pose and collides with the target object; use the `box` scene for the smoke test. |
+| `table_pick` goals are invalid in the Panda backend | Caused by swapped cylinder dimensions (`[radius, length]` instead of MotionBenchMaker's `[length, radius]`). Fixed: 699 of 700 requests now have a collision-free start and goal. Runs on scenes with cylinders from before the fix need a rerun. |
 | `AdroitHand... reward functions were updated` warning | Harmless import-time warning from `gymnasium-robotics`; unrelated to planning. |
 | `vamp-planner` / PyBullet installation fails | Not used. VAMP needs CMake/Eigen; PyBullet has no cp313 wheel. |
 | Notebook uses the wrong kernel | Reinstall `planbench` kernel (see Setup) or use `scripts/build_notebooks.py`. |

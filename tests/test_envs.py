@@ -7,6 +7,7 @@ import pytest
 
 from planbench.core.validate import validate_path
 from planbench.envs import make_moonwalker_task, make_se2_task
+from planbench.envs.mbm.primitives import Primitive
 from planbench.envs.se2_piano import wrap_angle
 
 
@@ -92,3 +93,10 @@ def test_point_maze_fixed_seed() -> None:
         task.space, task.objective, result.best_path, start=task.start, goal=task.goal
     )
     assert validation.valid
+
+
+def test_cylinder_dimensions_are_length_then_radius() -> None:
+    # MotionBenchMaker stores [length, radius]: this one is 2 m long and 0.1 m thick.
+    cylinder = Primitive("cylinder", (2.0, 0.1), np.eye(3), np.zeros(3))
+    points = np.array([[0.0, 0.0, 0.9], [0.5, 0.0, 0.0], [0.0, 0.0, 1.5]])
+    assert cylinder.signed_distance(points) == pytest.approx([-0.1, 0.4, 0.5])
