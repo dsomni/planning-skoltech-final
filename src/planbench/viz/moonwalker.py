@@ -53,7 +53,7 @@ def plot_moonwalker_map(
     )
     fig.colorbar(image, ax=ax, label="height")
 
-    for cx, cy, radius in map_config.obstacles:
+    for index, (cx, cy, radius) in enumerate(map_config.obstacles):
         ax.add_patch(
             Circle(
                 (cx, cy),
@@ -64,7 +64,7 @@ def plot_moonwalker_map(
                 alpha=0.9,
                 linewidth=1.2,
                 zorder=4,
-                # label="obstacle" if index == 0 else None,
+                label="obstacle" if index == 0 else None,
             )
         )
     # for index, hill in enumerate(map_config.hills):

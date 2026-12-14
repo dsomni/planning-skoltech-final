@@ -119,21 +119,38 @@ def _plot_curves(
         ax=ax,
         title=f"{title}: {curve_title}",
     )
+    quality = experiment.quality.set_index("label")
+    value_column = "objective_cost_med" if kind == "objective" else "space_length_med"
     for label in single:
         stats = labelled.get(label)
-        if stats is None:
-            continue
-        finite = np.isfinite(stats["median"])
+        finite = np.isfinite(stats["median"]) if stats is not None else np.array([], dtype=bool)
         if finite.any():
             index = np.flatnonzero(finite)[0]
-            ax.plot(
-                grid[index],
-                stats["median"][index],
-                "*",
-                color="tab:red",
-                markersize=12,
-                label=f"{label} (single event at budget end)",
+            star_time = float(grid[index])
+            star_value = float(stats["median"][index])
+        elif label in quality.index:
+            # A final-only reference can report its one event after the nominal
+            # budget because the wrapped planner overruns in wall time. Keep the
+            # reference visible by placing its median final value at the budget
+            # line instead of dropping the star from the plot.
+            star_value = float(quality.loc[label, value_column])
+            if not np.isfinite(star_value):
+                continue
+            star_time = (
+                float(experiment.budget.max_time)
+                if experiment.budget.max_time is not None
+                else float(grid[-1])
             )
+        else:
+            continue
+        ax.plot(
+            star_time,
+            star_value,
+            "*",
+            color="tab:red",
+            markersize=12,
+            label=f"{label} (single event at budget end)",
+        )
     if experiment.budget.max_time is not None:
         ax.axvline(
             experiment.budget.max_time,

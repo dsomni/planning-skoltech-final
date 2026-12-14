@@ -129,16 +129,15 @@ def test_se2_map_json_roundtrip_and_task(tmp_path) -> None:
     np.testing.assert_allclose(task.goal, map_config.goal)
 
 
-def test_saved_piano_maps_load_and_are_valid() -> None:
-    for name in ("easy", "medium", "hard"):
-        map_config = load_se2_map(name)
-        assert map_config.name == name
-        task = make_se2_task_from_map(map_config)
-        assert task.space.is_valid(task.start)
-        assert task.space.is_valid(task.goal)
-        assert task.objective.edge_cost_bound(task.start, task.goal) <= task.objective.edge_cost(
-            task.start, task.goal
-        )
+def test_saved_piano_map_loads_and_is_valid() -> None:
+    map_config = load_se2_map("slalom")
+    assert map_config.name == "slalom"
+    task = make_se2_task_from_map(map_config)
+    assert task.space.is_valid(task.start)
+    assert task.space.is_valid(task.goal)
+    assert task.objective.edge_cost_bound(task.start, task.goal) <= task.objective.edge_cost(
+        task.start, task.goal
+    )
 
 
 def test_cylinder_dimensions_are_length_then_radius() -> None:
