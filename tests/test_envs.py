@@ -7,17 +7,21 @@ import json
 import numpy as np
 import pytest
 
-from planbench.core.validate import validate_path
 from planbench.envs import (
     Hill,
     MoonwalkerMap,
     MoonwalkerSpace,
+    SE2PianoMap,
     load_moonwalker_map,
+    load_se2_map,
     make_moonwalker_task,
     make_moonwalker_task_from_map,
     make_se2_task,
+    make_se2_task_from_map,
     save_moonwalker_map,
+    save_se2_map,
 )
+from planbench.envs.mbm.primitives import Primitive
 from planbench.envs.se2_piano import wrap_angle
 
 
@@ -84,25 +88,64 @@ def test_se2_start_goal_valid_and_shortest_arc() -> None:
     assert d == pytest.approx(task.space.radius * np.deg2rad(2.0), rel=1e-6)
 
 
-@pytest.mark.gym
-def test_point_maze_fixed_seed() -> None:
-    from planbench.envs import make_point_maze_task
+def test_se2_rotation_weight_costs_more_but_bound_stays_unit_weight() -> None:
+    task = make_se2_task(rotation_weight=2.0)
+    a = np.array([0.0, 0.0, 0.0])
+    b = np.array([0.5, 0.0, 1.5])
+    assert task.objective.edge_cost(a, b) > task.space.distance(a, b)
+    # The estimator is deliberately the unit-weight configuration metric.
+    assert task.objective.edge_cost_bound(a, b) == pytest.approx(task.space.distance(a, b))
+    assert task.objective.edge_cost_bound(a, b) <= task.objective.edge_cost(a, b)
 
-    task = make_point_maze_task(seed=13)
-    assert task.space.dim == 2
-    assert task.space.is_valid(task.start)
-    assert task.space.is_valid(task.goal)
-    assert len(task.space.walls) > 0
-    # The 2-D planner should find a valid path on the S-shaped maze.
-    from planbench.core.planner import Budget
-    from planbench.planners import RRTConnect
+    # A bound cannot be made heavier than the true objective.
+    with pytest.raises(ValueError):
+        make_se2_task(rotation_weight=1.0, estimator_rotation_weight=2.0)
 
-    result = RRTConnect(task, seed=0, range=0.5, simplify=True).solve(Budget(max_time=1.0))
-    assert result.solved
-    validation = validate_path(
-        task.space, task.objective, result.best_path, start=task.start, goal=task.goal
+
+def test_se2_map_json_roundtrip_and_task(tmp_path) -> None:
+    map_config = SE2PianoMap(
+        name="roundtrip",
+        low=(-3.0, -2.0),
+        high=(3.0, 2.0),
+        width=0.8,
+        height=0.4,
+        start=(-2.0, 0.0, 0.0),
+        goal=(2.0, 0.0, 1.0),
+        obstacles=((0.0, -2.0, 0.4, -1.2),),
     )
-    assert validation.valid
+    map_dir = save_se2_map(map_config, directory=tmp_path)
+    assert map_dir == tmp_path / "roundtrip"
+    assert (map_dir / "map.json").is_file()
+    loaded = load_se2_map(map_dir)
+    assert loaded == map_config
+    assert load_se2_map("roundtrip", directory=tmp_path) == map_config
+
+    task = make_se2_task_from_map(loaded, rotation_weight=1.5)
+    assert task.name == "roundtrip"
+    assert task.objective.edge_cost_bound(task.start, task.goal) <= task.objective.edge_cost(
+        task.start, task.goal
+    )
+    np.testing.assert_allclose(task.start, map_config.start)
+    np.testing.assert_allclose(task.goal, map_config.goal)
+
+
+def test_saved_piano_maps_load_and_are_valid() -> None:
+    for name in ("easy", "medium", "hard"):
+        map_config = load_se2_map(name)
+        assert map_config.name == name
+        task = make_se2_task_from_map(map_config)
+        assert task.space.is_valid(task.start)
+        assert task.space.is_valid(task.goal)
+        assert task.objective.edge_cost_bound(task.start, task.goal) <= task.objective.edge_cost(
+            task.start, task.goal
+        )
+
+
+def test_cylinder_dimensions_are_length_then_radius() -> None:
+    # MotionBenchMaker stores [length, radius]: this one is 2 m long and 0.1 m thick.
+    cylinder = Primitive("cylinder", (2.0, 0.1), np.eye(3), np.zeros(3))
+    points = np.array([[0.0, 0.0, 0.9], [0.5, 0.0, 0.0], [0.0, 0.0, 1.5]])
+    assert cylinder.signed_distance(points) == pytest.approx([-0.1, 0.4, 0.5])
 
 
 def test_rotated_anisotropic_hill_gradient_matches_finite_difference() -> None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from planbench.core.path import simplify_path
 from planbench.core.planner import Budget
 from planbench.core.validate import validate_path
 from planbench.envs import make_moonwalker_task, make_se2_task
@@ -42,6 +43,30 @@ def test_rrt_connect_avoids_obstacle() -> None:
     _assert_valid(task, result)
     assert result.best_cost > 8.0
     assert result.best_cost < 10.0
+
+
+def test_simplifier_keeps_the_endpoint_when_budget_runs_out() -> None:
+    class _ExhaustAfterOneCheck:
+        calls = 0
+
+        def exhausted(self) -> bool:
+            self.calls += 1
+            return self.calls > 1
+
+    task = make_moonwalker_task(flat=True, obstacles=((0.0, 0.0, 0.5),))
+    path = np.array(
+        [[-2.0, 0.0], [-1.0, 1.0], [0.0, 1.5], [1.0, 1.0], [2.0, 0.0]],
+        dtype=float,
+    )
+    simplified = simplify_path(
+        task.space,
+        task.objective,
+        path,
+        np.random.default_rng(0),
+        budget=_ExhaustAfterOneCheck(),
+    )
+    np.testing.assert_allclose(simplified[0], path[0])
+    np.testing.assert_allclose(simplified[-1], path[-1])
 
 
 def test_aorttc_improves_monotonically() -> None:

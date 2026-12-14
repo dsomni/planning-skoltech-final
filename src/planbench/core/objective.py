@@ -6,6 +6,11 @@ An objective supplies two functions for every edge:
   ``b`` (the motion a planner actually adds after steering);
 * ``edge_cost_bound(a, b)`` -- a cheap, provably admissible lower bound.
 
+An objective also supplies ``heuristic(a, b)``, the admissible lower bound on
+the cost of any path between two states. The cost-bounded search uses this
+instead of the configuration-space metric, so objectives with different units
+or weights can still provide a valid cost-to-go estimate.
+
 Keeping them separate is what allows a non-Euclidean objective such as surface
 length on a height field: the search may screen edges with planar distance while
 charging the true surface length. Mixing the two (using the estimate as the
@@ -40,6 +45,20 @@ class Objective(ABC):
     def edge_cost_bound_many(self, states: NDArray[np.float64], q: State) -> NDArray[np.float64]:
         """Vectorised :meth:`edge_cost_bound`, used by cost-budget filters."""
         return np.array([self.edge_cost_bound(s, q) for s in states], dtype=float)
+
+    def heuristic(self, a: State, b: State) -> float:
+        """Admissible lower bound on the cost of any path from ``a`` to ``b``.
+
+        The default uses the edge lower bound, which is also a path lower bound
+        for metric objectives such as path length, terrain length, and the
+        weighted/end-effector objectives used here. Objectives whose edge bound
+        is not a metric lower bound must override this method.
+        """
+        return self.edge_cost_bound(a, b)
+
+    def heuristic_many(self, states: NDArray[np.float64], q: State) -> NDArray[np.float64]:
+        """Vectorised :meth:`heuristic`, used by cost-budget filters."""
+        return self.edge_cost_bound_many(states, q)
 
     def path_cost(self, path: NDArray[np.float64]) -> float:
         """Sum of edge costs along a polyline."""
@@ -94,8 +113,110 @@ class PathLengthObjective(Objective):
         self.n_bound_calls += len(states)
         return self.space.distance_many(states, q)
 
+    def heuristic(self, a: State, b: State) -> float:
+        # The metric distance is the admissible cost-to-go bound. It is a
+        # heuristic, not an edge-estimator call, so it is not counted in
+        # ``bound_calls`` (which tracks c_hat evaluations).
+        return self.space.distance(a, b)
+
+    def heuristic_many(self, states: NDArray[np.float64], q: State) -> NDArray[np.float64]:
+        return self.space.distance_many(states, q)
+
     def exact_length(self, path: NDArray[np.float64]) -> float:
         return self.path_cost(path)
+
+
+class WeightedPathLengthObjective(Objective):
+    """Weighted Euclidean path length with a separate cheaper estimator.
+
+    For joint displacement ``d = b - a`` the true edge cost is
+
+        c(a, b) = sqrt(sum_i (w_i d_i)^2),
+
+    and the estimator is the same norm with weights ``w_hat``. The estimator is
+    admissible when ``0 <= w_hat_i <= w_i`` for every coordinate, which is
+    checked at construction. Using the unweighted norm (all ones) as the
+    estimator is the natural control for a weighted "true" cost.
+    """
+
+    name = "weighted_path_length"
+
+    def __init__(
+        self,
+        space: Space,
+        *,
+        weights: Any = None,
+        estimator_weights: Any = None,
+    ) -> None:
+        dim = int(space.dim)
+        cost_weights = (
+            np.ones(dim, dtype=float)
+            if weights is None
+            else np.asarray(weights, dtype=float).reshape(-1)
+        )
+        bound_weights = (
+            np.ones(dim, dtype=float)
+            if estimator_weights is None
+            else np.asarray(estimator_weights, dtype=float).reshape(-1)
+        )
+        if cost_weights.shape != (dim,) or bound_weights.shape != (dim,):
+            raise ValueError(f"weights must have length {dim}")
+        if not (np.all(np.isfinite(cost_weights)) and np.all(np.isfinite(bound_weights))):
+            raise ValueError("weights must be finite")
+        if np.any(cost_weights < 0.0) or np.any(bound_weights < 0.0):
+            raise ValueError("weights must be non-negative")
+        # The weighted Euclidean norms are monotone in their per-coordinate
+        # weights, so coordinate-wise dominance proves the estimator bound.
+        if np.any(bound_weights > cost_weights + 1e-12):
+            raise ValueError("estimator_weights must not exceed weights")
+        self.space = space
+        self.weights = cost_weights
+        self.estimator_weights = bound_weights
+        self.n_edge_calls = 0
+        self.n_bound_calls = 0
+
+    def reset_counters(self) -> None:
+        self.n_edge_calls = 0
+        self.n_bound_calls = 0
+
+    def counters(self) -> dict[str, int]:
+        return {"edge_calls": self.n_edge_calls, "bound_calls": self.n_bound_calls}
+
+    def _norm(self, a: State, b: State, weights: NDArray[np.float64]) -> float:
+        d = weights * (np.asarray(b, dtype=float) - np.asarray(a, dtype=float))
+        return float(np.linalg.norm(d))
+
+    def edge_cost(self, a: State, b: State) -> float:
+        self.n_edge_calls += 1
+        return self._norm(a, b, self.weights)
+
+    def edge_cost_bound(self, a: State, b: State) -> float:
+        self.n_bound_calls += 1
+        return self._norm(a, b, self.estimator_weights)
+
+    def _norm_many(
+        self, states: NDArray[np.float64], q: State, weights: NDArray[np.float64]
+    ) -> NDArray[np.float64]:
+        return np.linalg.norm((states - q) * weights, axis=1)
+
+    def edge_cost_bound_many(self, states: NDArray[np.float64], q: State) -> NDArray[np.float64]:
+        self.n_bound_calls += len(states)
+        return self._norm_many(states, q, self.estimator_weights)
+
+    def heuristic(self, a: State, b: State) -> float:
+        # The weighted estimator norm is also a path lower bound; like the
+        # baseline, this heuristic call is not charged to the c_hat counter.
+        return self._norm(a, b, self.estimator_weights)
+
+    def heuristic_many(self, states: NDArray[np.float64], q: State) -> NDArray[np.float64]:
+        return self._norm_many(states, q, self.estimator_weights)
+
+    def config(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "weights": self.weights.tolist(),
+            "estimator_weights": self.estimator_weights.tolist(),
+        }
 
 
 class TerrainObjective(Objective):
@@ -174,6 +295,14 @@ class TerrainObjective(Objective):
 
     def edge_cost_bound_many(self, states: NDArray[np.float64], q: State) -> NDArray[np.float64]:
         self.n_bound_calls += len(states)
+        return self.space.distance_many(states, q)
+
+    def heuristic(self, a: State, b: State) -> float:
+        # Planar distance is the admissible cost-to-go bound and, as in the
+        # baseline, heuristic evaluation is not counted as a c_hat call.
+        return self.space.distance(a, b)
+
+    def heuristic_many(self, states: NDArray[np.float64], q: State) -> NDArray[np.float64]:
         return self.space.distance_many(states, q)
 
     def config(self) -> dict[str, Any]:

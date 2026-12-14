@@ -49,7 +49,7 @@ def _box_mesh(primitive: Primitive) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _cylinder_mesh(primitive: Primitive, segments: int = 24) -> tuple[np.ndarray, np.ndarray]:
-    radius, length = (float(v) for v in primitive.dimensions[:2])
+    length, radius = (float(v) for v in primitive.dimensions[:2])
     angles = np.linspace(0.0, 2.0 * np.pi, segments, endpoint=False)
     ring = np.column_stack([radius * np.cos(angles), radius * np.sin(angles)])
     bottom = np.column_stack([ring, np.full(segments, -length / 2)])

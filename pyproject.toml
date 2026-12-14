@@ -23,7 +23,6 @@ dependencies = [
 [project.optional-dependencies]
 viz3d = ["plotly>=5.24"]
 ompl = ["ompl>=2.0.3"]
-gym = ["gymnasium-robotics>=1.4.2"]
 
 [dependency-groups]
 dev = [
@@ -76,5 +75,4 @@ markers = [
     "slow: long-running tests",
     "ompl: requires the optional ompl package",
     "mbm: requires downloaded MotionBenchMaker data",
-    "gym: requires the optional gymnasium-robotics package",
 ]

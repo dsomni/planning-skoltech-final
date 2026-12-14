@@ -222,8 +222,13 @@ class AORRTC(Planner):
 
         if budget_cap is None:
             # Remaining global budget: the new vertex must still be able to
-            # close the gap to the opposite root.
-            budget_cap = INF if not cost_bounded else cmax - space.distance(other_root, new_state)
+            # close the gap to the opposite root. The objective supplies an
+            # admissible lower bound on that remaining cost.
+            budget_cap = (
+                INF
+                if not cost_bounded
+                else cmax - self.task.objective.heuristic(other_root, new_state)
+            )
         budget = budget_cap
         if reached and cost_bounded:
             budget = min(budget, c_sample)
@@ -245,7 +250,7 @@ class AORRTC(Planner):
         if cost_bounded:
             # After a vertex is added, resample a tighter cost budget and look
             # for a cheaper parent at the same endpoint (lines 27-32).
-            g_hat = space.distance(root, new_state)
+            g_hat = self.task.objective.heuristic(root, new_state)
             edge_bounds = self._estimate_many(tree.states, new_state)
             while g_hat < g_new - 1e-12:
                 b = self.rng.uniform(g_hat, g_new)
@@ -308,8 +313,8 @@ class AORRTC(Planner):
                 continue
             if not cost_bounded:
                 return q, INF
-            g_hat = space.distance(root, q)
-            h_hat = space.distance(other_root, q)
+            g_hat = self.task.objective.heuristic(root, q)
+            h_hat = self.task.objective.heuristic(other_root, q)
             slack = cmax - g_hat - h_hat
             if slack <= 0.0:
                 continue

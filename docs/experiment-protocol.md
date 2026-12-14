@@ -35,7 +35,7 @@ Every run records `iterations`, `edge_evals`, `collision_checks`,
 | work/edge | iterations and edge evaluations at the budget |
 | `edge_cost_calls` | exact `c` evaluations (including path costs and simplification) |
 | `edge_bound_calls` | actual calls to the objective's cheap lower-bound method (including every candidate in vectorised filters) |
-| `integral_evals` | height-field integral node evaluations (terrain objective) |
+| `integral_evals` | integral-node evaluations (terrain and end-effector objectives) |
 | min clearance | minimum clearance along the best path (when supported) |
 
 Cost-vs-time plots show the all-trial median and interquartile band over seeds.
@@ -50,11 +50,11 @@ counters at the moment it is emitted.
 
 ## 3. Queries and seeds
 
-- Each notebook declares its query set explicitly (start/goal, scene index, or
-  maze seed) and stores it in the run metadata.
+- Each notebook declares its query set explicitly (start/goal, map name, or
+  MotionBenchMaker scene and index) and stores it in the run metadata.
 - Development queries and held-out queries are separate lists. Tuning happens
   only on development queries.
-- Use 3 seeds for integration pilots (the four experiment notebooks) and 20+ for reported comparisons. Pair seeds
+- Use 3 seeds for integration pilots (the three cost notebooks) and 20+ for reported comparisons. Pair seeds
   across planners within the same implementation; do not pair seeds across
   Python and C++ implementations (different RNG streams).
 
@@ -69,6 +69,8 @@ excluded from cost statistics, but counted in the solve rate.
 
 OMPL is a **reference oracle**, not a comparison baseline. Parity is checked
 only for the path-length objective (OMPL AORRTC hardcodes `path->length()`).
+An OMPL RRTConnect approximate solution on timeout is a start-tree prefix that
+does not reach the query; the adapter records it as a timeout, not a solution.
 
 Tiers, in order:
 
@@ -95,5 +97,5 @@ One executed notebook per task. Each notebook:
 4. shows the environment with the best path (and the search tree where useful);
 5. records the budget, seeds, planner parameters, and git version.
 
-Notebook outputs are committed for the four experiment notebooks and the map
-construction notebook; use `nbstripout` everywhere else.
+Notebook outputs are committed for the three cost notebooks and the two map
+construction notebooks; use `nbstripout` everywhere else.

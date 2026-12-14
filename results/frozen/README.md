@@ -75,44 +75,49 @@ so all of its estimator work appears in the true/integral columns. OMPL's
 internal cost calls are not instrumented and are excluded from the count
 tables.
 
-## SE(2) piano mover
+## SE(2) piano cost
 
-Budget 1.5 s, seeds 0–2; all returned paths pass independent validation.
+The three editable piano maps (`easy`, `medium`, `hard`) force two, three, and
+four rotations respectively at narrow alternating passages. The cost notebook
+runs the six Moonwalker setups with true rotation weight 2 and the unit-weight
+metric as the admissible estimator. Per-map artifacts are in
+`piano_cost_<map>/`: `quality.csv`, `anytime_weighted.png`,
+`anytime_unit.png`, and `paths/`. Cost-accounting tables and bars are
+intentionally not produced for this task.
 
-| Planner | Median final length | Median iterations |
-|---|---|---|
-| RRT-Connect (+shortcut) | 7.273 | 23 |
-| AORRTC | 7.180 | 855 |
+The committed outputs of this notebook were generated with the reduced
+development execution budget (2 s); the notebook source keeps the final 10 s
+protocol. Re-run `notebooks/02_piano_cost.ipynb` for final-budget numbers.
+Stock OMPL `RRTConnect` returns approximate start-tree prefixes on timeout; the
+adapter rejects those because they do not reach the query, so the OMPL
+references can be unsolved rather than invalid on the narrow maps.
 
-## PointMaze (Gymnasium-Robotics, `UMaze`, seed 13)
+## Panda cost
 
-Budget 1.0 s, seeds 0–2; all returned paths valid.
+The Panda cost notebook runs all seven MotionBenchMaker scenes at query index 2
+under two rotation-aware settings:
 
-| Planner | Median final length | Median iterations |
-|---|---|---|
-| RRT-Connect (+shortcut) | 2.647 | 12 |
-| AORRTC | 2.567 | 1054 |
+- `joint_weighted`: wrist joints weighted 2, original joint path length as the
+  admissible estimator;
+- `end_effector`: integrated end-effector twist with rotation weight 2 m/rad,
+  endpoint pose chord as the admissible estimator.
 
-The animation `maze_gym_path.gif` uses Gymnasium's own MuJoCo renderer: the
-green point mass is driven along the planned path.
+Results are in `panda_cost_<setting>_<map>/` with quality tables and
+true-objective/original-length curves. Only the integral (`end_effector`)
+setting directories also contain the cost-accounting tables and bars. The
+edge-cost diagnostics `panda_cost_<setting>_cost_functions.png` compare the true
+cost against the original path length and the estimator; the estimator stays
+below the true cost for every sampled edge.
 
-## MotionBenchMaker Panda smoke test (`box`, index 1)
-
-Budget 2.0 s, seed 0; valid path found by both planners (joint-space length).
-
-| Planner | Cost | Iterations |
-|---|---|---|
-| RRT-Connect (+shortcut) | 4.278 | 50 |
-| AORRTC | 4.278 | 51 |
-
-This is an integration test, not a performance comparison. The 7-DoF collision
-checking is pure Python, so AORRTC performs few iterations in the budget.
+The committed outputs of this notebook were also generated with the reduced
+development execution budget (2 s); the notebook source keeps the final 10 s
+protocol.
 
 ## Files
 
 | File | Content |
 |---|---|
 | `moonwalker_cost_mountain/`, `moonwalker_cost_serpentine/`, `moonwalker_cost_labyrinth/` | per-map tables, terrain/planar curves, accounting bars, and per-setup 2-D/3-D path artifacts |
-| `se2_anytime.png`, `se2_path.png` / `.gif` | SE(2) curves, path, motion |
-| `maze_anytime.png`, `maze_path.png`, `maze_gym_path.gif` | maze curves, geometry, Gymnasium animation |
-| `mbm_box_scene.html` | interactive 3-D Panda scene and path |
+| `piano_cost_easy/`, `piano_cost_medium/`, `piano_cost_hard/` | per-map tables, weighted/unit curves, and path artifacts |
+| `panda_cost_<setting>_<map>/` | per-setting/per-scene tables and curves; integral-setting directories add accounting tables and bars |
+| `panda_cost_<setting>_cost_functions.png` | true cost versus original path length and admissible estimator |

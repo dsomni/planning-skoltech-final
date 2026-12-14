@@ -14,7 +14,6 @@ the original benchmark; maps for the construction notebook are passed as
 
 from __future__ import annotations
 
-import json
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -27,6 +26,7 @@ from numpy.typing import NDArray
 from planbench.core.objective import PathLengthObjective, TerrainObjective
 from planbench.core.space import EuclideanSpace, State
 from planbench.core.task import Task
+from planbench.envs.map_io import load_map_payload, save_map_payload
 
 _REPO = Path(__file__).resolve().parents[3]
 DEFAULT_MOONWALKER_MAP_DIR = _REPO / "data" / "moonwalker"
@@ -512,44 +512,11 @@ def save_moonwalker_map(
     Returns the map directory so callers can place the companion ``2d.png`` and
     ``3d.html`` files next to the configuration.
     """
-    stem = name or map_config.name
-    if stem.endswith(".json"):
-        stem = stem[:-5]
-    if not stem or Path(stem).name != stem:
-        raise ValueError("map name must be a plain filename stem")
-    directory_path = Path(directory) if directory is not None else DEFAULT_MOONWALKER_MAP_DIR
-    map_dir = directory_path / stem
-    map_dir.mkdir(parents=True, exist_ok=True)
-    payload = map_config.to_dict()
-    payload["name"] = stem
-    (map_dir / "map.json").write_text(json.dumps(payload, indent=2) + "\n")
-    return map_dir
-
-
-def _resolve_moonwalker_map_path(
-    source: str | Path,
-    directory: str | Path | None,
-) -> Path:
-    """Resolve a map directory, ``map.json``, legacy flat JSON, or short name."""
-    source_path = Path(source)
-    directory_path = Path(directory) if directory is not None else DEFAULT_MOONWALKER_MAP_DIR
-
-    if source_path.exists():
-        return source_path / "map.json" if source_path.is_dir() else source_path
-
-    if source_path.suffix == ".json":
-        # A legacy flat file that has since been migrated to the directory
-        # layout: fall back to <name>/map.json when the flat file is gone.
-        migrated = directory_path / source_path.stem / "map.json"
-        if migrated.exists():
-            return migrated
-        return source_path
-
-    new_layout = directory_path / source_path.name / "map.json"
-    if new_layout.exists():
-        return new_layout
-    legacy_layout = directory_path / f"{source_path.name}.json"
-    return legacy_layout
+    return save_map_payload(
+        map_config.to_dict(),
+        name or map_config.name,
+        directory=directory if directory is not None else DEFAULT_MOONWALKER_MAP_DIR,
+    )
 
 
 def load_moonwalker_map(
@@ -558,6 +525,7 @@ def load_moonwalker_map(
     directory: str | Path | None = None,
 ) -> MoonwalkerMap:
     """Load a map from a directory, ``map.json``, legacy JSON, or a short name."""
-    source_path = _resolve_moonwalker_map_path(source, directory)
-    data = json.loads(source_path.read_text())
+    data = load_map_payload(
+        source, directory=directory if directory is not None else DEFAULT_MOONWALKER_MAP_DIR
+    )
     return MoonwalkerMap.from_dict(data)

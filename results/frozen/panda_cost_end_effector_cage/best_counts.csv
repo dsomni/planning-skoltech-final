@@ -1,0 +1,7 @@
+label,cheap_mean,cheap_std,true_mean,true_std,nodes_mean,nodes_std
+AORRTC-i,,,,,,
+AORRTC-r,370.0,,96.0,,1536.0,
+AORRTC-rs,,,,,,
+AORRTC*,,,,,,
+RRT-Connect-i,,,,,,
+RRT-Connect,,,,,,

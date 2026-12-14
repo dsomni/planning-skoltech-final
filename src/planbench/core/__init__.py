@@ -4,10 +4,15 @@ The planner code is deliberately independent of geometry. A planner only sees a
 `Task`, which combines a `Space` (metric, interpolation, validity), an
 `Objective` (edge cost and a cheap admissible bound), and a start/goal pair.
 That is what lets the same RRT-Connect/AORRTC code run on a 2-D height field, an
-SE(2) piano mover, a maze, and a 7-DoF Panda without modification.
+SE(2) piano mover, and a 7-DoF Panda without modification.
 """
 
-from planbench.core.objective import Objective, PathLengthObjective, TerrainObjective
+from planbench.core.objective import (
+    Objective,
+    PathLengthObjective,
+    TerrainObjective,
+    WeightedPathLengthObjective,
+)
 from planbench.core.path import path_cost, path_length, simplify_path
 from planbench.core.planner import (
     Budget,
@@ -38,6 +43,7 @@ __all__ = [
     "Task",
     "TerrainObjective",
     "ValidationResult",
+    "WeightedPathLengthObjective",
     "path_cost",
     "path_length",
     "simplify_path",

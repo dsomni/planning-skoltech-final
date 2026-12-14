@@ -1,6 +1,6 @@
 # Experiments
 
-The current milestone defines its experiments directly in the four notebooks
+The current milestone defines its experiments directly in the cost notebooks
 (see [`../notebooks/README.md`](../notebooks/README.md)) because they need
 custom per-task tables and plots. This directory is reserved for Phase 4, where
 the sweeps become declarative.
