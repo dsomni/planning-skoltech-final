@@ -112,10 +112,13 @@ class PandaScene(Scene):
         world.add_geom(type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[0.07, -self.floor / 2, 0], pos=[-0.04, 0, self.floor / 2],
                        rgba=[0.45, 0.47, 0.5, 1])
 
+        # The target is the cylinder between the fingers at the goal; other cylinders are obstacles like the boxes.
+        cylinders, hand = [p for p in task.space.primitives if p.kind == "cylinder"], self.marker(task.goal)
+        target = min(cylinders, key=lambda p: np.linalg.norm(p.translation - hand), default=None)
         for p in task.space.primitives:
             kind = {"box": mujoco.mjtGeom.mjGEOM_BOX, "cylinder": mujoco.mjtGeom.mjGEOM_CYLINDER, "sphere": mujoco.mjtGeom.mjGEOM_SPHERE}[p.kind]
             size = self._half(p) if p.kind == "box" else [p.dimensions[-1], p.dimensions[0] / 2, 0]
-            colour = [*GREY, 0.28] if p.kind == "box" else [0.84, 0.15, 0.16, 1]
+            colour = [0.84, 0.15, 0.16, 1] if p is target else [*GREY, 0.28 if p.kind == "box" else 0.6]
             world.add_geom(type=kind, size=size, pos=p.translation, quat=_quat(p.rotation), rgba=colour)
 
         parts = json.loads((MESHES / "meshes.json").read_text())
@@ -215,21 +218,24 @@ def write_video(frames, path, fps=30):
         raise RuntimeError("ffmpeg failed")
 
 
-def path_video(scene, history, show, output, title, unit, speed, fps=30):
-    """Video of one `aorrtc` run: first the task, then one drive along each path, then the last path from another side.
+def path_video(scene, history, show, output, title, unit, speed, fps=30, cost=None, planner="AORRTC"):
+    """Video of one planner run: first the task, then one drive along each path, then the last path from another side.
 
     Args:
         scene (Scene): `PandaScene(task)` or `MazeScene(task)`.
-        history (list): What `aorrtc` returned.
+        history (list): What `aorrtc` returned, or any list of objects with `path`, `cost` and `time`.
         show (list): Which solutions to drive, at most three, e.g. [0, 1, -1] for the first two and the last.
         output (str | Path): Name of the .mp4 file.
         title (str): Text at the top left; the first line is larger.
         unit (str): Unit of the path length, e.g. "rad".
         speed (float): Path length per second of video. Every path is driven at the same speed.
         fps (int): Pictures per second.
+        cost (callable): Cost of a straight motion, as cost(a, b). None: the distance of the space.
+        planner (str): Name of the planner in the text panel.
     """
     numbers = [range(len(history))[i] for i in show]
     solutions = [history[i] for i in numbers]
+    cost = cost or scene.task.space.distance
     space, colours = scene.task.space, (ORANGE, PURPLE, BLUE)[-len(solutions):]
     intro, main, last = (np.array(v, float) for v in scene.views)
     dark, soft = (30, 33, 40), (95, 100, 110)
@@ -259,8 +265,8 @@ def path_video(scene, history, show, output, title, unit, speed, fps=30):
             final = k == len(solutions)
             states = motion(space, solutions[i].path, speed / fps)
             points = np.array([scene.marker(q) for q in states])
-            done = np.r_[0, np.cumsum([space.distance(a, b) for a, b in zip(states[:-1], states[1:])])]
-            head = "last path, from another side" if final else f"path {numbers[i] + 1} of {len(history)} found by AORRTC"
+            done = np.r_[0, np.cumsum([cost(a, b) for a, b in zip(states[:-1], states[1:])])]
+            head = "last path, from another side" if final else f"path {numbers[i] + 1} of {len(history)} found by {planner}"
             show = [] if final else old
             for j in [*range(len(states)), *[len(states) - 1] * int((2 if final else 0.8) * fps)]:
                 trails = [*show, (points[: j + 1], colours[i])]
@@ -283,4 +289,32 @@ def demo(name):
     task, rng = H.problem(name), np.random.default_rng(seed)
     history = A.aorrtc(task.space, task.start, task.goal, rng, H.Budget(max_work=work), A.Options(), H.make_simplify(task, rng))
     path_video(scene(task), history, show, Path(__file__).parent / output, title, unit, speed=1.2)
+    return output
+
+
+class TablePickScene(PandaScene):
+    """The same robot with a camera that shows the table, which stands beside the arm."""
+
+    views = ((250, -28, 2.5), (196, -32, 2.0), (150, -34, 2.1))
+    lookat = (0.25, -0.5, 0.38)
+
+
+def table_pick(output="panda_table_pick.mp4"):
+    """Video for `notebooks/03_panda_cost.ipynb`: AORRTC* on request 2 of `table_pick` with the end-effector cost.
+
+    Task, planner settings and seed 0 are those of the notebook. The budget is work instead of time, so the paths are
+    always the same; only the times in the text panel change.
+    """
+    from planbench.core.planner import Budget
+    from planbench.envs.mbm import make_mbm_task
+    from planbench.planners import AORRTCParams, AORRTCStar
+
+    task = make_mbm_task("table_pick", 2, true_cost="end_effector", estimator="end_effector_endpoint", rotation_weight=2.0,
+                         quadrature_nodes=16)
+    result = AORRTCStar(task, seed=0, params=AORRTCParams(range=0.5)).solve(Budget(max_work=330))
+    # Every search reports its path twice, before and after shortcutting. Show the shortened one.
+    last_of_search = {event.work: event for event in result.events}
+    path_video(TablePickScene(task), list(last_of_search.values()), [0, 1, 2], Path(__file__).parent / output,
+               "Panda, table_pick/2\nMove the hand to the\nred can on the table\nCost: hand travel and turn", "m", speed=1.2, cost=task.objective.edge_cost,
+               planner="AORRTC*")
     return output

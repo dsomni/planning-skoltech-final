@@ -122,6 +122,6 @@ protocol.
 | `panda_cost_<setting>_<map>/` | per-setting/per-scene tables and curves; integral-setting directories add accounting tables and bars |
 | `panda_cost_<setting>_cost_functions.png` | true cost versus original path length and admissible estimator |
 | `aorrtc_search.gif` | one AORRTC search on a 2-D map, step by step |
-| `panda_box.gif`, `maze.gif`, `moonwalker.gif`, `piano.gif` | paths of real runs, see `experiments/aorrtc_ablation/README.md` |
+| `panda_box.gif`, `panda_table_pick.gif`, `maze.gif`, `moonwalker.gif`, `piano.gif` | paths of real runs, see `experiments/aorrtc_ablation/README.md` |
 | `ablation/` | ablation study on the Panda: all runs, summary and figure |
 | `moonwalker_comparison/` | six planners and the planner from scratch on the three Moonwalker maps with 20 seeds: all runs and three figures, see `experiments/aorrtc_ablation/3_moonwalker.ipynb` |

@@ -39,6 +39,7 @@ Then open a notebook with the kernel `planbench`.
 |---|---|---|
 | `aorrtc_search.gif` | One search, step by step | |
 | `panda_box.gif` | Panda, `box/1`: three paths, each cheaper | `path_video.demo("box/1")` |
+| `panda_table_pick.gif` | Panda, `table_pick/2` of `notebooks/03_panda_cost.ipynb`: three paths of AORRTC* with the end-effector cost (`planbench` planner) | `path_video.table_pick()` |
 | `maze.gif` | Maze: paths 1, 2 and 9 | `path_video.demo("maze")` |
 | `moonwalker.gif` | Hill: terrain cost against flat distance (`planbench` planner) | `python task_videos.py moonwalker` |
 | `piano.gif` | Rectangle in a corridor and the two trees in (x, y, theta). The corridor is narrower (1.2 m) than in the project's task | `python task_videos.py piano` |
