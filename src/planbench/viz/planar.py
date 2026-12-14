@@ -12,6 +12,7 @@ from matplotlib.figure import Figure
 
 from planbench.core.path import densify_path
 from planbench.core.task import Task
+from planbench.viz.legend import place_legend_below
 
 
 def plot_task(
@@ -23,7 +24,10 @@ def plot_task(
     figsize: tuple[float, float] = (6.5, 5.5),
     show_goal: bool = True,
 ) -> Figure:
-    """Draw the environment, start/goal, and (optionally) a path."""
+    """Draw the environment, start/goal, and (optionally) a path.
+
+    The legend is placed below the axes so it does not cover the path.
+    """
     if ax is None:
         fig, ax = plt.subplots(figsize=figsize)
     else:
@@ -51,7 +55,7 @@ def plot_task(
     if show_goal:
         ax.plot(*task.goal[:2], "*", color="tab:red", markersize=14, zorder=7, label="goal")
     ax.set_title(title or task.name)
-    ax.legend(loc="lower left", fontsize=8, framealpha=0.8)
+    place_legend_below(fig, ax)
     return fig
 
 
@@ -62,9 +66,19 @@ def animate_path(
     *,
     fps: int = 10,
     title: str | None = None,
+    dpi: int = 110,
+    max_frames: int | None = None,
 ) -> FuncAnimation:
-    """Animate a path in 2-D (GIF when ``filename`` ends with ``.gif``)."""
+    """Animate a path in 2-D (GIF when ``filename`` ends with ``.gif``).
+
+    ``max_frames`` uniformly decimates a long densified path while keeping its
+    endpoints; it is useful for keeping embedded notebook animations small.
+    """
     path = densify_path(space=task.space, path=path, resolution=task.space.motion_resolution * 2.0)
+    if max_frames is not None and max_frames > 1 and len(path) > max_frames:
+        # Include both endpoints and distribute the remaining frames evenly.
+        indices = np.linspace(0, len(path) - 1, max_frames).astype(int)
+        path = path[np.unique(indices)]
     fig, ax = plt.subplots(figsize=(6.5, 5.5))
     space = task.space
     draw_background = getattr(space, "draw_background", None)
@@ -90,7 +104,7 @@ def animate_path(
     if filename is not None:
         suffix = Path(filename).suffix.lower()
         writer = "pillow" if suffix == ".gif" else None
-        animation.save(filename, writer=writer, fps=fps, dpi=110)
+        animation.save(filename, writer=writer, fps=fps, dpi=dpi)
     return animation
 
 

@@ -1,4 +1,4 @@
-"""Build and execute the four deliverable notebooks.
+"""Build and execute the experiment, map-construction, and 3-D test notebooks.
 
 Usage:
     uv run python scripts/build_notebooks.py
@@ -35,18 +35,29 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from IPython.display import Image, display
+from IPython.display import HTML, Image, display
 
 from planbench.core.planner import Budget
 from planbench.eval import (
     RunStore,
     aggregate_curves,
     anytime_curves,
+    path_length_curves,
     run_many,
     summary_table,
 )
-from planbench.planners import AORRTC, AORRTCVanilla, AORRTCTerrain, RRTConnect
-from planbench.viz import animate_path, plot_anytime, plot_task
+from planbench.planners import (
+    AORRTC,
+    AORRTCI,
+    AORRTCR,
+    AORRTCRS,
+    AORRTCStar,
+    AORRTCTerrain,
+    AORRTCVanilla,
+    RRTConnect,
+    RRTConnectI,
+)
+from planbench.viz import animate_path, place_legend_below, plot_anytime, plot_task
 
 ROOT = Path.cwd().parent if Path.cwd().name == "notebooks" else Path.cwd()
 RESULTS = ROOT / "results"
@@ -65,220 +76,587 @@ def moonwalker() -> nbformat.NotebookNode:
     cells = [
         md(
             """
-        # Moonwalker-2D: terrain-cost AORRTC
+        # Moonwalker-2D: two editable maps and the AORRTC gap
 
-        A point robot moves from `(-4, 0)` to `(4, 0)` over the Gaussian height field
-        from the terrain-cost proposal:
+        This notebook runs the same six setups on the two saved maps
 
-        `H(x, y) = 3 exp(-x^2 / 0.5^2 - y^2 / 1.2^2)`.
+        * `data/moonwalker/1-3-separate.json`
+        * `data/moonwalker/2-2-merged.json`
 
-        The straight route crosses the steep part of the hill. Two cost models are compared:
+        Setup set:
 
-        * **terrain** — edge cost is the lifted surface length,
-          `c = integral sqrt(|d|^2 + (grad H . d)^2) dt`; the cheap bound is planar distance;
-        * **planar** — edge cost is horizontal distance (the unmodified planner), and its
-          paths are rescored with the terrain objective afterwards.
+        * **AORRTC-i** — stock OMPL AORRTC, planar path length, no OMPL changes;
+        * **AORRTC-r** — published pseudocode accounting (`G = G(parent) + c_hat`);
+        * **AORRTC-rs** — edge estimator replaced by the exact cost;
+        * **AORRTC*** — exact stored cost with the cheap admissible filter;
+        * **RRT-Connect-i** — stock OMPL RRT-Connect, planar path length;
+        * **RRT-Connect** — Python RRT-Connect with the true terrain objective for
+          accounting and shortcutting.
 
-        This is the exact-cost patch: the stored cost is `G(parent) + c`, not `c_hat`.
-        """
-        ),
-        md("## Setup\n\nProtocol: time budget 1.5 s, seeds 0–2, one fixed query per cost model."),
-        code(COMMON),
-        code(
-            """
-        from planbench.envs import make_moonwalker_task
-        from planbench.planners.ompl_adapter import OMPLPlanner
+        The notebook is organised as three layers:
 
-        BUDGET = Budget(max_time=1.5)
-        SEEDS = [0, 1, 2]
+        1. `run_experiment(...)` loads a map, runs the selected setups, and returns
+           one result object containing the run frame and derived statistics;
+        2. `visualize_experiment(...)` takes that object, plots everything, and
+           saves all tables and artifacts;
+        3. `run_map_experiment(...)` is the single call used by the two experiment
+           cells below.
 
-        terrain = make_moonwalker_task(flat=False, objective="terrain")
-        planar = make_moonwalker_task(flat=False, objective="path_length")
-        print(terrain)
-        print("hill height at origin:", terrain.space.height(0.0, 0.0))
-        print("straight terrain cost:", terrain.objective.edge_cost(terrain.start, terrain.goal))
-        print("straight planar cost:", planar.objective.edge_cost(terrain.start, terrain.goal))
+        OMPL 2.0.3's AORRTC degenerates to a zero-length path when the direct
+        start-goal line is collision free. The `2-2-merged` map has no obstacle on
+        that line, so its AORRTC-i runs are reported as invalid rather than hidden.
         """
         ),
         md(
             """
-        ## Runs
+        ## Setup
 
-        `RRT-Connect` is the satisficing baseline; `AORRTC` is the anytime baseline and
-        the subject of the terrain modification. The planar AORRTC is the unmodified
-        planner from the paper, included as a control.
+        Protocol: 10 s wall-clock budget, seeds 0–2, range 0.5, range objective
+        `terrain`. Cost-time curves use the authors' censored all-trial median:
+        a trial without a valid solution at time `t` has infinite cost and stays
+        in the median. The accounting bars compare only `AORRTC-rs` and
+        `AORRTC*`, as requested; the count tables also show the other Python
+        setups.
         """
         ),
         code(
             """
-        terrain_runs = run_many(
-            store,
-            [
-                {"cls": RRTConnect, "params": {"range": 0.5, "simplify": True}},
-                {"cls": AORRTCTerrain, "params": {"range": 0.5}},
-                {"cls": AORRTCVanilla, "params": {"range": 0.5}},
-            ],
-            terrain,
-            SEEDS,
-            BUDGET,
+        from dataclasses import dataclass
+        from pathlib import Path
+        from typing import Any
+
+        import matplotlib.pyplot as plt
+        import numpy as np
+        import pandas as pd
+        from IPython.display import HTML, Image, display
+
+        from planbench.core.path import path_length
+        from planbench.core.planner import Budget
+        from planbench.core.task import Task
+        from planbench.eval import (
+            RunStore,
+            aggregate_curves,
+            anytime_curves,
+            path_length_curves,
+            run_many,
         )
-        planar_runs = run_many(
-            store,
-            [{"cls": AORRTC, "params": {"range": 0.5}}],
-            planar,
-            SEEDS,
-            BUDGET,
+        from planbench.envs import MoonwalkerMap, load_moonwalker_map, make_moonwalker_task_from_map
+        from planbench.planners import (
+            AORRTCI,
+            AORRTCR,
+            AORRTCRS,
+            AORRTCStar,
+            RRTConnect,
+            RRTConnectI,
         )
-        frame = pd.concat(
-            [terrain_runs.assign(variant="terrain"), planar_runs.assign(variant="planar")],
-            ignore_index=True,
+        from planbench.viz import (
+            animate_moonwalker_path,
+            place_legend_below,
+            plot_anytime,
+            plot_moonwalker_3d,
+            plot_moonwalker_map,
         )
-        frame[["planner", "variant", "seed", "solved", "first_solution_time", "final_cost"]]
+
+        ROOT = Path.cwd().parent if Path.cwd().name == "notebooks" else Path.cwd()
+        RESULTS = ROOT / "results"
+        FROZEN = RESULTS / "frozen"
+        FROZEN.mkdir(parents=True, exist_ok=True)
+        store = RunStore(RESULTS)
+
+        BUDGET = Budget(max_time=10.0)
+        SEEDS = (0, 1, 2)
+        MAP_PATHS = {
+            "1-3-separate": ROOT / "data" / "moonwalker" / "1-3-separate.json",
+            "2-2-merged": ROOT / "data" / "moonwalker" / "2-2-merged.json",
+        }
+
+        @dataclass(frozen=True)
+        class Setup:
+            label: str
+            planner: type
+            params: dict[str, Any]
+
+        SETUPS = (
+            Setup("AORRTC-i", AORRTCI, {"range": 0.5}),
+            Setup("AORRTC-r", AORRTCR, {"range": 0.5}),
+            Setup("AORRTC-rs", AORRTCRS, {"range": 0.5}),
+            Setup("AORRTC*", AORRTCStar, {"range": 0.5}),
+            Setup("RRT-Connect-i", RRTConnectI, {"range": 0.5}),
+            Setup("RRT-Connect", RRTConnect, {"range": 0.5, "simplify": True}),
+        )
+        LABEL_BY_PLANNER = {setup.planner.name: setup.label for setup in SETUPS}
+        SLUG_BY_LABEL = {
+            "AORRTC-i": "aorttc-i",
+            "AORRTC-r": "aorttc-r",
+            "AORRTC-rs": "aorttc-rs",
+            "AORRTC*": "aorttc-star",
+            "RRT-Connect-i": "rrt-connect-i",
+            "RRT-Connect": "rrt-connect",
+        }
+        COUNTER_LABELS = ("AORRTC-r", "AORRTC-rs", "AORRTC*", "RRT-Connect")
+        BAR_LABELS = ("AORRTC-rs", "AORRTC*")
         """
         ),
         md(
-            "## Results table\n\n`final_cost` is the objective the planner optimised; `terrain_cost` rescores every returned path with the surface-length objective."
+            """
+        ## Running utility
+
+        `run_experiment` is the only running entry point. It loads the map,
+        executes the selected setups through `RunStore`, derives terrain and
+        planar path costs, and returns an `Experiment` object with the per-run
+        frame and summary tables. Invalid paths are excluded from cost statistics
+        and from path visualisations.
+        """
         ),
         code(
             """
-        def terrain_cost(run_id):
-            path = store.path(run_id)
-            return np.nan if path is None else terrain.objective.path_cost(path)
+        @dataclass
+        class Experiment:
+            name: str
+            map_config: MoonwalkerMap
+            setups: tuple[Setup, ...]
+            seeds: tuple[int, ...]
+            budget: Budget
+            task: Task
+            frame: pd.DataFrame
+            quality: pd.DataFrame
+            total_counts: pd.DataFrame
+            best_counts: pd.DataFrame
 
-        frame["terrain_cost"] = frame["run_id"].map(terrain_cost)
-        table = (
-            frame.groupby(["variant", "planner"], sort=False)
-            .agg(
-                runs=("run_id", "size"),
-                solved=("solved", "sum"),
-                t_first_med=("first_solution_time", "median"),
-                iters_med=("iterations", "median"),
-                edge_evals_med=("edge_evals", "median"),
-                edge_cost_calls_med=("edge_cost_calls", "median"),
-                edge_bound_calls_med=("edge_bound_calls", "median"),
-                integral_evals_med=("integral_evals", "median"),
-                objective_cost_med=("final_cost", "median"),
-                terrain_cost_med=("terrain_cost", "median"),
+        COUNT_COLUMNS = {
+            "cheap": ("edge_bound_calls", "cheap_best"),
+            "true": ("edge_cost_calls", "true_best"),
+            "nodes": ("integral_evals", "nodes_best"),
+        }
+
+
+        def _last_event_stats(run_id):
+            events = store.events(run_id)
+            if events.empty:
+                return pd.Series(
+                    {
+                        "t_best": np.nan,
+                        "cheap_best": np.nan,
+                        "true_best": np.nan,
+                        "nodes_best": np.nan,
+                    }
+                )
+            last = events.iloc[-1]
+            return pd.Series(
+                {
+                    "t_best": float(last["time"]),
+                    "cheap_best": int(last["edge_bound_calls"]),
+                    "true_best": int(last["edge_cost_calls"]),
+                    "nodes_best": int(last["integral_evals"]),
+                }
             )
-            .reset_index()
-        )
-        display(table)
+
+
+        def _count_summary(frame, setups, column_index):
+            rows = []
+            for setup in setups:
+                sub = frame[frame["label"] == setup.label]
+                row = {"label": setup.label}
+                for metric, columns in COUNT_COLUMNS.items():
+                    values = sub[columns[column_index]].astype(float)
+                    row[f"{metric}_mean"] = float(values.mean())
+                    row[f"{metric}_std"] = (
+                        float(values.std(ddof=1)) if len(values) > 1 else 0.0
+                    )
+                rows.append(row)
+            return pd.DataFrame(rows)
+
+
+        def run_experiment(
+            map_path,
+            setups,
+            name,
+            *,
+            seeds=SEEDS,
+            budget=BUDGET,
+        ):
+            setups = tuple(setups)
+            map_config = load_moonwalker_map(map_path)
+            task = make_moonwalker_task_from_map(map_config, objective="terrain")
+            frame = run_many(
+                store,
+                [{"cls": setup.planner, "params": setup.params} for setup in setups],
+                task,
+                list(seeds),
+                budget,
+            )
+            frame["label"] = frame["planner"].map(LABEL_BY_PLANNER)
+            frame["valid_solved"] = frame["solved"] & frame["valid_path"]
+
+            terrain_costs = []
+            planar_costs = []
+            for _, row in frame.iterrows():
+                path = store.path(row["run_id"]) if row["valid_solved"] else None
+                if path is None:
+                    terrain_costs.append(np.nan)
+                    planar_costs.append(np.nan)
+                else:
+                    terrain_costs.append(task.objective.path_cost(path))
+                    planar_costs.append(path_length(task.space, path))
+            frame["terrain_cost"] = terrain_costs
+            frame["planar_cost"] = planar_costs
+            frame = frame.join(
+                pd.DataFrame(
+                    frame["run_id"].map(_last_event_stats).tolist(), index=frame.index
+                )
+            )
+            frame["valid_first_time"] = frame["first_solution_time"].where(
+                frame["valid_solved"]
+            )
+            frame["valid_best_time"] = frame["t_best"].where(frame["valid_solved"])
+
+            quality = (
+                frame.groupby("label", sort=False)
+                .agg(
+                    runs=("run_id", "size"),
+                    solved=("solved", "sum"),
+                    valid=("valid_solved", "sum"),
+                    t_first_med=("valid_first_time", "median"),
+                    t_best_med=("valid_best_time", "median"),
+                    surface_cost_med=("terrain_cost", "median"),
+                    best_surface_cost=("terrain_cost", "min"),
+                    planar_cost_med=("planar_cost", "median"),
+                    best_planar_cost=("planar_cost", "min"),
+                )
+                .reset_index()
+            )
+            total_counts = _count_summary(frame, setups, 0)
+            best_counts = _count_summary(frame, setups, 1)
+            return Experiment(
+                name=name,
+                map_config=map_config,
+                setups=setups,
+                seeds=tuple(seeds),
+                budget=budget,
+                task=task,
+                frame=frame,
+                quality=quality,
+                total_counts=total_counts,
+                best_counts=best_counts,
+            )
         """
         ),
         md(
             """
-        ## Vanilla AORRTC vs the terrain patch
+        ## Visualisation and saving utility
 
-        `AORRTCVanilla` reproduces the published pseudocode: line 29 stores
-        `G = G(parent) + c_hat`, so the accumulated cost is optimistic.
-        `AORRTCTerrain` is the patch from the terrain-cost proposal: it stores
-        `G = G(parent) + c` and accepts an edge only if the exact cost is below
-        the active budget. `c_hat` remains only an admissible filter.
-
-        The counters make the trade-off visible: `edge_cost_calls` counts exact
-        height-field integrals (including path costs and simplification), while
-        `edge_bound_calls` counts every planar-distance bound evaluated inside
-        the vectorised nearest-neighbour filters.
+        `visualize_experiment` receives the result object and performs every
+        visualisation and save operation: tables to CSV, summary displays,
+        cost-vs-time plots, cost-accounting tables and bars, and per-setup 2-D
+        path plots, GIF animations, and Plotly 3-D scenes. Path images reuse the
+        same `plot_moonwalker_map`, `animate_moonwalker_path`, and
+        `plot_moonwalker_3d` functions as the map-construction notebook.
         """
         ),
         code(
             """
-        comparison = (
-            frame[frame["variant"] == "terrain"][
+        def _display_counter_table(table):
+            chosen = table.set_index("label").loc[list(COUNTER_LABELS)].reset_index()
+            display_table = pd.DataFrame({"setup": chosen["label"]})
+            for metric, label in (
+                ("cheap", "cheap c_hat calls"),
+                ("true", "true c / integral calls"),
+                ("nodes", "integral node evals"),
+            ):
+                display_table[label] = [
+                    f"{mean:,.0f} ± {std:,.0f}"
+                    for mean, std in zip(
+                        chosen[f"{metric}_mean"], chosen[f"{metric}_std"], strict=True
+                    )
+                ]
+            return display_table
+
+
+        def _plot_curves(experiment, grid, kind, output_path):
+            if kind == "terrain":
+                curves = anytime_curves(store, experiment.frame, grid)
+                title = "terrain objective: best surface cost over time"
+            else:
+                curves = path_length_curves(
+                    store, experiment.frame, grid, experiment.task.space
+                )
+                title = "planar path length: best path length over time"
+            aggregated = aggregate_curves(curves, grid)
+            display_aggregated = {
+                LABEL_BY_PLANNER.get(name, name): stats
+                for name, stats in aggregated.items()
+            }
+            for label, stats in display_aggregated.items():
+                median = stats["median"]
+                finite = np.isfinite(median)
+                assert np.all(np.diff(median[finite]) <= 1e-12), label
+
+            fig, ax = plt.subplots(figsize=(7.0, 4.8))
+            plot_anytime(
+                {
+                    name: stats
+                    for name, stats in display_aggregated.items()
+                    if name != "AORRTC-i"
+                },
+                grid,
+                ax=ax,
+                title=f"{experiment.name}: {title}",
+            )
+            ompl_stats = display_aggregated.get("AORRTC-i")
+            if ompl_stats is not None:
+                finite = np.isfinite(ompl_stats["median"])
+                if finite.any():
+                    index = np.flatnonzero(finite)[0]
+                    ax.plot(
+                        grid[index],
+                        ompl_stats["median"][index],
+                        "*",
+                        color="tab:red",
+                        markersize=12,
+                        label="AORRTC-i (single event at budget end)",
+                    )
+            ax.axvline(experiment.budget.max_time, color="0.45", linestyle=":", linewidth=1.0)
+            place_legend_below(fig, ax, ncol=3, bottom=0.16)
+            fig.savefig(output_path, dpi=160, bbox_inches="tight")
+            plt.show()
+            plt.close(fig)
+
+
+        def _plot_accounting_bars(experiment, output_path):
+            settings = (
+                ("10 s total", experiment.total_counts),
+                ("up to final best", experiment.best_counts),
+            )
+            metrics = (
+                ("cheap", "cheap c_hat calls"),
+                ("true", "true c / integral calls"),
+                ("nodes", "integral node evals"),
+            )
+            fig, axes = plt.subplots(2, 3, figsize=(11.5, 7.6))
+            for row_index, (setting, table) in enumerate(settings):
+                indexed = table.set_index("label")
+                for column_index, (metric, metric_title) in enumerate(metrics):
+                    ax = axes[row_index, column_index]
+                    means = np.asarray(
+                        [indexed.loc[label, f"{metric}_mean"] for label in BAR_LABELS],
+                        dtype=float,
+                    )
+                    stds = np.asarray(
+                        [indexed.loc[label, f"{metric}_std"] for label in BAR_LABELS],
+                        dtype=float,
+                    )
+                    labels = list(BAR_LABELS)
+                    x = np.arange(len(labels))
+                    positive = means > 0
+                    colors = ["tab:orange", "tab:green"]
+                    ax.bar(x[positive], means[positive], color=np.asarray(colors)[positive], width=0.62)
+                    lower = np.minimum(stds[positive], 0.9 * means[positive])
+                    ax.errorbar(
+                        x[positive],
+                        means[positive],
+                        yerr=[lower, stds[positive]],
+                        fmt="none",
+                        ecolor="black",
+                        capsize=3,
+                        linewidth=1.0,
+                    )
+                    positive_values = means[positive] + stds[positive]
+                    if positive_values.size:
+                        y_min = float(positive_values.min() / 10.0)
+                        y_max = float(positive_values.max() * 3.0)
+                    else:
+                        y_min = 1.0
+                        y_max = 3.0
+                    ax.set_yscale("log")
+                    ax.set_ylim(y_min, y_max)
+                    for index, (mean, std) in enumerate(zip(means, stds, strict=True)):
+                        if mean > 0:
+                            ax.text(
+                                index,
+                                (mean + std) * 1.12,
+                                f"{mean:,.0f}",
+                                ha="center",
+                                va="bottom",
+                                fontsize=8,
+                            )
+                        else:
+                            ax.text(
+                                index,
+                                y_min,
+                                "0",
+                                ha="center",
+                                va="bottom",
+                                fontsize=8,
+                            )
+                    ax.set_xticks(x, labels, rotation=15, ha="right", fontsize=8)
+                    # Keep a tick slot for a zero-height bar too; otherwise
+                    # autoscaling can clip or shift the label of the zero setup.
+                    ax.set_xlim(-0.55, len(labels) - 0.45)
+                    ax.set_title(f"{setting}: {metric_title}", fontsize=10)
+                    ax.set_ylabel("mean ± std")
+                    ax.grid(axis="y", which="both", alpha=0.25)
+            fig.suptitle("cost-accounting work (mean ± sample std over 3 seeds)", fontsize=13)
+            fig.tight_layout()
+            fig.savefig(output_path, dpi=160, bbox_inches="tight")
+            plt.show()
+            plt.close(fig)
+
+
+        def visualize_experiment(experiment, *, output_dir=FROZEN):
+            out_dir = Path(output_dir) / f"moonwalker_{experiment.name}"
+            path_dir = out_dir / "paths"
+            path_dir.mkdir(parents=True, exist_ok=True)
+
+            experiment.quality.to_csv(out_dir / "quality.csv", index=False)
+            experiment.total_counts.to_csv(out_dir / "total_counts.csv", index=False)
+            experiment.best_counts.to_csv(out_dir / "best_counts.csv", index=False)
+
+            print(
+                f"=== {experiment.name}: "
+                f"{len(experiment.map_config.hills)} hills, "
+                f"{len(experiment.map_config.obstacles)} obstacles ==="
+            )
+            display(experiment.quality)
+            invalid = experiment.frame[~experiment.frame["valid_solved"]][
                 [
-                    "planner",
-                    "final_cost",
-                    "terrain_cost",
-                    "edge_cost_calls",
-                    "edge_bound_calls",
-                    "integral_evals",
+                    "label",
+                    "seed",
+                    "status",
+                    "solved",
+                    "valid_path",
+                    "validation_reason",
                 ]
             ]
-            .groupby("planner", sort=False)
-            .median()
-        )
-        display(comparison)
-        """
-        ),
-        md("## Anytime behaviour (terrain objective)"),
-        code(
-            """
-        grid = np.geomspace(1e-3, BUDGET.max_time, 150)
-        terrain_frame = frame[frame["variant"] == "terrain"]
-        curves = anytime_curves(store, terrain_frame, grid)
-        aggregated = aggregate_curves(curves, grid)
-        fig = plot_anytime(aggregated, grid, title="terrain objective: best surface cost over time")
-        fig.savefig(FROZEN / "moonwalker_anytime.png", dpi=160, bbox_inches="tight")
-        plt.show()
+            if not invalid.empty:
+                print("Runs without a valid solution:")
+                display(invalid)
+
+            print("Total within 10 s (mean ± sample std, Python implementations only)")
+            display(_display_counter_table(experiment.total_counts))
+            print("Up to final best solution (mean ± sample std, Python implementations only)")
+            display(_display_counter_table(experiment.best_counts))
+            _plot_accounting_bars(experiment, out_dir / "cost_accounting.png")
+
+            grid = np.geomspace(1e-3, experiment.budget.max_time * 1.06, 200)
+            _plot_curves(experiment, grid, "terrain", out_dir / "anytime_terrain.png")
+            _plot_curves(experiment, grid, "planar", out_dir / "anytime_planar.png")
+
+            for setup in experiment.setups:
+                candidates = experiment.frame[
+                    (experiment.frame["label"] == setup.label)
+                    & experiment.frame["valid_solved"]
+                ]
+                if candidates.empty:
+                    continue
+                best = candidates.sort_values("terrain_cost").iloc[0]
+                path = store.path(best["run_id"])
+                if path is None:
+                    continue
+                slug = SLUG_BY_LABEL[setup.label]
+                title = (
+                    f"{setup.label}: terrain {best['terrain_cost']:.3f}, "
+                    f"planar {best['planar_cost']:.3f}"
+                )
+                fig = plot_moonwalker_map(
+                    experiment.map_config,
+                    path=path,
+                    title=title,
+                    resolution=300,
+                )
+                fig.savefig(path_dir / f"{slug}_path.png", dpi=150, bbox_inches="tight")
+                plt.show()
+                plt.close(fig)
+
+                gif = path_dir / f"{slug}.gif"
+                animate_moonwalker_path(
+                    experiment.map_config,
+                    path,
+                    gif,
+                    fps=8,
+                    title=title,
+                    resolution=220,
+                    dpi=65,
+                    max_frames=30,
+                )
+                plt.close("all")
+                display(Image(filename=str(gif)))
+
+                fig_3d = plot_moonwalker_3d(
+                    experiment.map_config,
+                    path=path,
+                    title=title,
+                    resolution=70,
+                )
+                html_path = path_dir / f"{slug}_3d.html"
+                fig_3d.write_html(html_path, include_plotlyjs="cdn")
+                link = (Path("..") / html_path.relative_to(ROOT)).as_posix()
+                display(
+                    HTML(
+                        f'<a href="{link}">'
+                        f"3-D Plotly: {setup.label}</a>"
+                    )
+                )
+
+            return out_dir
         """
         ),
         md(
-            "## Best path\n\nThe terrain-aware path detours around the hill; the planar path is a straight line with a larger surface cost."
-        ),
-        code(
             """
-        best = (
-            frame[(frame["variant"] == "terrain") & (frame["planner"] == "aorttc-terrain")]
-            .sort_values("final_cost")
-            .iloc[0]
-        )
-        path = store.path(best.run_id)
-        fig = plot_task(
-            terrain,
-            path,
-            title=f"best terrain AORRTC path (surface cost {best.final_cost:.3f})",
-        )
-        fig.savefig(FROZEN / "moonwalker_path.png", dpi=160, bbox_inches="tight")
-        plt.show()
+        ## Single experiment entry point
 
-        gif = FROZEN / "moonwalker_path.gif"
-        animate_path(terrain, path, gif, fps=8)
-        plt.close("all")
-        display(Image(filename=str(gif)))
-        """
-        ),
-        md(
-            """
-        ## OMPL parity check
-
-        The flat map with one circular obstacle is Euclidean planning, so the Python
-        translations and stock OMPL should land in the same cost neighbourhood. (OMPL's
-        AORRTC is unstable on the degenerate obstacle-free straight line in 2.0.3, hence
-        the small obstacle.) OMPL is an oracle only; its C++ wall-clock time is not
-        comparable with the Python planners.
+        `run_map_experiment` accepts the map path, the setup list, and an
+        experiment name. It calls the running and visualisation utilities in
+        sequence.
         """
         ),
         code(
             """
-        parity_task = make_moonwalker_task(flat=True, obstacles=((0.0, 0.0, 0.5),))
-        parity = []
-        for label, cls in [
-            ("python rrt-connect", RRTConnect),
-            ("python aorttc", AORRTC),
-        ]:
-            r = cls(parity_task, seed=0, range=0.5).solve(Budget(max_time=1.0))
-            parity.append({"implementation": label, "solved": r.solved, "cost": r.best_cost})
-        for name in ["rrtconnect", "aorttc"]:
-            r = OMPLPlanner(parity_task, seed=0, planner=name, range=0.5).solve(Budget(max_time=1.0))
-            parity.append({"implementation": f"ompl {name}", "solved": r.solved, "cost": r.best_cost})
-        display(pd.DataFrame(parity))
+        def run_map_experiment(map_path, setups, name):
+            result = run_experiment(map_path, setups, name)
+            visualize_experiment(result)
+            return result
+        """
+        ),
+        md("## Experiment 1: `1-3-separate`"),
+        code(
+            """
+        experiment_1_3 = run_map_experiment(
+            MAP_PATHS["1-3-separate"],
+            SETUPS,
+            "1-3-separate",
+        )
+        """
+        ),
+        md("## Experiment 2: `2-2-merged`"),
+        code(
+            """
+        experiment_2_2 = run_map_experiment(
+            MAP_PATHS["2-2-merged"],
+            SETUPS,
+            "2-2-merged",
+        )
         """
         ),
         md(
             """
         ## Notes
 
-        * The patched planner converges to a lower **surface** cost than both the
-          planar control and the vanilla pseudocode. The vanilla run stores `c_hat`
-          as its cost-to-come, so it explores with optimistic values and ends at
-          about 12.35; the patched run ends at about 8.89.
-        * The counter table shows the price: vanilla makes millions of cheap bound
-          evaluations and very few exact integrals, while the patch spends exact
-          integrals on promising edges and far fewer bound evaluations.
-        * The integral counter in the table is the number of height-field evaluations
-          spent on exact edge costs; it is the natural work metric for this objective.
-        * The flat control is not used for the main comparison because OMPL's AORRTC
-          simplification degenerates on an obstacle-free straight line.
+        * The two maps are loaded from `data/moonwalker/`; the same setup list is
+          used for both.
+        * Cost-accounting bars show only `AORRTC-rs` and `AORRTC*`. Tables still
+          show the other Python implementations, while OMPL variants are excluded
+          from the call-count tables because their internal C++ calls are not
+          instrumented.
+        * `AORRTC-i` and `RRT-Connect-i` return a single final path through the
+          OMPL adapter. `RRT-Connect-i` returns at its first solution; `AORRTC-i`
+          returns its final path after the full anytime budget.
+        * The `2-2-merged` map has no obstacle on the direct start-goal line, so
+          stock OMPL AORRTC 2.0.3 falls into its known zero-length simplification
+          degeneracy and is reported as invalid. The other setups still run on
+          the same map.
+        * Each experiment is saved under `results/frozen/moonwalker_<experiment-name>/`:
+          tables, terrain and planar cost-time plots, accounting bars, and
+          per-setup 2-D path plots, GIFs, and 3-D Plotly files.
         """
         ),
     ]
@@ -555,6 +933,358 @@ def mbm() -> nbformat.NotebookNode:
     return nbformat.v4.new_notebook(cells=cells, metadata=_metadata("MotionBenchMaker smoke test"))
 
 
+def moonwalker_3d_path_test() -> nbformat.NotebookNode:
+    cells = [
+        md(
+            """
+        # Moonwalker 3-D path projection test
+
+        A planner path is stored as a sequence of planar waypoints. Plotting only
+        those vertices as a 3-D line makes each segment a straight chord above a
+        curved hill. The 3-D visualisation now densifies every planar segment and
+        lifts each sample to `H(x, y)`, so the rendered line follows the surface.
+
+        This is a lightweight visual test; it does not rerun any planning
+        experiment. It uses the stored AORRTC-i path for `labyrinth` when
+        available, with a simple fallback path otherwise.
+        """
+        ),
+        code(
+            """
+        from pathlib import Path
+
+        import numpy as np
+        import pandas as pd
+        import plotly.io as pio
+
+        from planbench.envs import load_moonwalker_map
+        from planbench.eval import RunStore
+        from planbench.viz import plot_moonwalker_3d
+
+        ROOT = Path.cwd().parent if Path.cwd().name == "notebooks" else Path.cwd()
+        pio.renderers.default = "plotly_mimetype"
+        map_config = load_moonwalker_map(ROOT / "data" / "moonwalker" / "labyrinth.json")
+        store = RunStore(ROOT / "results")
+        """
+        ),
+        code(
+            """
+        records = store.index()
+        candidates = pd.DataFrame()
+        if not records.empty:
+            candidates = records[
+                (records["planner"] == "aorttc-i")
+                & (records["task"] == "labyrinth")
+                & (records["solved"])
+                & (records["valid_path"])
+            ]
+        if candidates.empty:
+            path = np.array([[0.5, 0.5], [3.0, 3.0], [6.0, 6.0], [9.5, 9.5]])
+            source = "synthetic fallback path"
+        else:
+            selected = candidates.sort_values("timestamp").iloc[-1]
+            path = store.path(selected["run_id"])
+            source = f"stored AORRTC-i run {selected['run_id']} (seed {int(selected['seed'])})"
+        print(source)
+        print("stored vertices:", len(path))
+        """
+        ),
+        code(
+            """
+        fig = plot_moonwalker_3d(
+            map_config,
+            path=path,
+            title=f"{map_config.name}: AORRTC-i path projected onto the surface",
+            resolution=90,
+        )
+        fig.show()
+        """
+        ),
+        md(
+            """
+        The visible line is a dense surface polyline: each planar segment is
+        resampled at the space's motion resolution and every sample is lifted to
+        `H(x, y)`. The linked 3-D files generated by the experiment notebook use
+        this same function.
+        """
+        ),
+    ]
+    return nbformat.v4.new_notebook(
+        cells=cells, metadata=_metadata("Moonwalker 3-D path projection test")
+    )
+
+
+def moonwalker_construct() -> nbformat.NotebookNode:
+    cells = [
+        md(
+            """
+        # Moonwalker map construction
+
+        This notebook is the construction interface for the editable Moonwalker
+        terrain. A map is described by:
+
+        - bounds and query (`low`, `high`, `start`, `goal`);
+        - a list of Gaussian hills;
+        - a list of circular obstacles `(x, y, radius)`.
+
+        Each hill has `center`, `height`, `width_x`, `width_y`, and `rotation`.
+        Its height at `(x, y)` is
+
+        `A exp(-(u / width_x)^2 - (v / width_y)^2)`,
+
+        where `(u, v)` are the rotated coordinates about the hill centre. The
+        total height is the sum of all hills. Rotations are in radians.
+
+        A configuration is saved as a directory `data/moonwalker/<name>/` with
+        `map.json`, `2d.png`, and `3d.html`, and can be loaded later for planner
+        experiments. The map is shown both as a 2-D heatmap and a Plotly 3-D
+        surface.
+        """
+        ),
+        code(
+            """
+        from pathlib import Path
+
+        import matplotlib.pyplot as plt
+        import numpy as np
+        import plotly.io as pio
+
+        from planbench.envs import (
+            Hill,
+            MoonwalkerMap,
+            load_moonwalker_map,
+            make_moonwalker_task_from_map,
+            save_moonwalker_map,
+        )
+        from planbench.viz import plot_moonwalker_3d, plot_moonwalker_map
+
+        ROOT = Path.cwd().parent if Path.cwd().name == "notebooks" else Path.cwd()
+        pio.renderers.default = "plotly_mimetype"
+        print("repo:", ROOT)
+        """
+        ),
+        md(
+            """
+        ## Restored saved configurations
+
+        The three map objects below reproduce the configurations saved in
+        `data/moonwalker/`: `labyrinth`, `mountain`, and `serpentine`. They are
+        available for editing or selection in the construction flow below.
+        """
+        ),
+        code(
+            """
+        labyrinth = MoonwalkerMap(
+            name="labyrinth",
+            low=(0.0, 0.0),
+            high=(10.0, 10.0),
+            start=(0.5, 0.5),
+            goal=(9.5, 9.5),
+            hills=(
+                Hill(center=(1.0, 7.2), height=1.8, width_x=2.0, width_y=0.55, rotation=np.deg2rad(20.0)),
+                Hill(center=(7.2, 6.8), height=1.9, width_x=0.75, width_y=1.7, rotation=np.deg2rad(-35.0)),
+                Hill(center=(5.0, 5.1), height=2.0, width_x=0.4, width_y=2.7, rotation=np.deg2rad(100.0)),
+                Hill(center=(7.8, 2.4), height=1.6, width_x=1.9, width_y=0.55, rotation=np.deg2rad(55.0)),
+                Hill(center=(2.8, 2.7), height=1.7, width_x=1.6, width_y=0.6, rotation=np.deg2rad(-30.0)),
+                Hill(center=(5.9, 8.1), height=1.2, width_x=1.3, width_y=0.45, rotation=np.deg2rad(10.0)),
+                Hill(center=(4.2, 1.8), height=1.1, width_x=1.4, width_y=0.45, rotation=np.deg2rad(-10.0)),
+            ),
+            obstacles=(
+                (5.0, 5.0, 0.4),
+                (2.0, 7.0, 0.55),
+                (3.3, 6.0, 0.45),
+                (1.1, 8.8, 0.35),
+                (6.7, 4.0, 0.45),
+                (8.0, 2.8, 0.55),
+                (2.5, 2.0, 0.5),
+                (7.4, 8.2, 0.5),
+                (8.7, 7.5, 0.35),
+                (4.0, 7.7, 0.6),
+            ),
+        )
+        """
+        ),
+        code(
+            """
+        mountain = MoonwalkerMap(
+            name="mountain",
+            low=(0.0, 0.0),
+            high=(10.0, 10.0),
+            start=(0.5, 0.5),
+            goal=(9.5, 9.5),
+            hills=(
+                Hill(center=(3.0, 2.8), height=2.6, width_x=0.8, width_y=2.0, rotation=np.deg2rad(32.0)),
+                Hill(center=(4.8, 4.4), height=1.8, width_x=1.8, width_y=0.55, rotation=np.deg2rad(52.0)),
+            ),
+            obstacles=(
+                (3.0, 7.0, 0.5),
+                (7.2, 3.0, 0.6),
+            ),
+        )
+        """
+        ),
+        code(
+            """
+        serpentine = MoonwalkerMap(
+            name="serpentine",
+            low=(0.0, 0.0),
+            high=(10.0, 10.0),
+            start=(0.5, 0.5),
+            goal=(9.5, 9.5),
+            hills=(
+                Hill(center=(2.8, 3.0), height=2.6, width_x=1.7, width_y=2.5, rotation=np.deg2rad(20.0)),
+                Hill(center=(5.3, 5.2), height=2.2, width_x=0.55, width_y=2.9, rotation=np.deg2rad(100.0)),
+                Hill(center=(7.2, 6.9), height=2.0, width_x=0.8, width_y=1.7, rotation=np.deg2rad(-35.0)),
+                Hill(center=(7.8, 2.5), height=1.4, width_x=1.4, width_y=0.7, rotation=np.deg2rad(55.0)),
+            ),
+            obstacles=(
+                (5.0, 5.0, 0.4),
+                (2.0, 6.8, 0.5),
+                (3.2, 1.8, 0.4),
+                (6.8, 2.0, 0.5),
+                (7.2, 8.2, 0.45),
+            ),
+        )
+        """
+        ),
+        code(
+            """
+        PRESETS = {"labyrinth": labyrinth, "mountain": mountain, "serpentine": serpentine}
+        for name, config in PRESETS.items():
+            print(f"{name}: {len(config.hills)} hills, {len(config.obstacles)} obstacles")
+        """
+        ),
+        md(
+            """
+        ## Construct or load
+
+        Set `MAP_PATH` to a map directory, `map.json`, or a legacy flat JSON
+        file to inspect an already saved map. Set `PRESET_NAME` to
+        `"labyrinth"`, `"mountain"`, or `"serpentine"` to use one of the restored
+        configurations. With both `None`, the `constructor-demo` example below is
+        constructed. `SAVE_NAME` can be set to a name, or `None` to skip writing.
+        """
+        ),
+        code(
+            """
+        MAP_PATH = None  # e.g. ROOT / "data/moonwalker/constructor-demo/map.json"
+        PRESET_NAME = None  # "labyrinth", "mountain", or "serpentine"
+        SAVE_NAME = "constructor-demo" if MAP_PATH is None and PRESET_NAME is None else None
+
+        if MAP_PATH is not None:
+            map_config = load_moonwalker_map(MAP_PATH)
+        elif PRESET_NAME is not None:
+            map_config = PRESETS[PRESET_NAME]
+        else:
+            map_config = MoonwalkerMap(
+                name="constructor-demo",
+                low=(0.0, 0.0),
+                high=(10.0, 10.0),
+                start=(0.5, 0.5),
+                goal=(9.5, 9.5),
+                hills=(
+                    Hill(
+                        center=(3.0, 2.8),
+                        height=2.6,
+                        width_x=0.8,
+                        width_y=2.0,
+                        rotation=np.deg2rad(32.0),
+                    ),
+                    Hill(
+                        center=(6.8, 6.4),
+                        height=1.8,
+                        width_x=1.8,
+                        width_y=0.55,
+                        rotation=np.deg2rad(52.0),
+                    ),
+                ),
+                obstacles=((3.0, 7.0, 0.5), (7.2, 3.0, 0.6)),
+            )
+
+        print(map_config)
+        print("hills:", len(map_config.hills), "obstacles:", len(map_config.obstacles))
+        """
+        ),
+        md("## 2-D heatmap"),
+        code(
+            """
+        fig = plot_moonwalker_map(map_config)
+        plt.show()
+        """
+        ),
+        md("## 3-D surface"),
+        code(
+            """
+        fig_3d = plot_moonwalker_3d(map_config)
+        fig_3d.show()
+        """
+        ),
+        md(
+            """
+        ## Save and reload
+
+        Saving writes `data/moonwalker/<name>/map.json`, `2d.png`, and
+        `3d.html`. The reload check below verifies that all hills, obstacles,
+        bounds, and the query survive the JSON round trip.
+        """
+        ),
+        code(
+            """
+        saved_dir = None
+        if SAVE_NAME is not None:
+            saved_dir = save_moonwalker_map(map_config, SAVE_NAME)
+            fig_2d = plot_moonwalker_map(map_config)
+            fig_2d.savefig(saved_dir / "2d.png", dpi=160, bbox_inches="tight")
+            plt.close(fig_2d)
+            fig_3d = plot_moonwalker_3d(map_config)
+            fig_3d.write_html(saved_dir / "3d.html", include_plotlyjs="cdn")
+            print("saved:", saved_dir)
+            assert (saved_dir / "map.json").is_file()
+            assert (saved_dir / "2d.png").is_file()
+            assert (saved_dir / "3d.html").is_file()
+
+        if saved_dir is not None:
+            loaded = load_moonwalker_map(saved_dir)
+            assert loaded.hills == map_config.hills
+            assert loaded.obstacles == map_config.obstacles
+            assert loaded.low == map_config.low
+            assert loaded.high == map_config.high
+            assert loaded.start == map_config.start
+            assert loaded.goal == map_config.goal
+            print("loaded:", loaded.name)
+        """
+        ),
+        md(
+            """
+        ## Use with planner experiments
+        """
+        ),
+        code(
+            """
+        task = make_moonwalker_task_from_map(map_config, objective="terrain")
+        print(task)
+        print("start valid:", task.space.is_valid(task.start))
+        print("goal valid:", task.space.is_valid(task.goal))
+        """
+        ),
+        md(
+            """
+        ## Notes
+
+        * To load an existing map, set `MAP_PATH` to its directory, its
+          `map.json`, or a legacy flat JSON file, and rerun the construct/load,
+          heatmap, and surface cells.
+        * `data/moonwalker/` is tracked by git; the rest of `data/` remains
+          ignored. Saved map JSON files can therefore be committed.
+        * The legacy `make_moonwalker_task` benchmark remains unchanged for the
+          original Moonwalker experiment; the new map objects use the more
+          general `Hill` and `MoonwalkerMap` API.
+        """
+        ),
+    ]
+    return nbformat.v4.new_notebook(cells=cells, metadata=_metadata("Moonwalker map construction"))
+
+
 def _metadata(title: str) -> dict:
     return {
         "kernelspec": {"display_name": "planbench", "language": "python", "name": KERNEL},
@@ -566,6 +1296,8 @@ def _metadata(title: str) -> dict:
 def main() -> None:
     NOTEBOOKS.mkdir(parents=True, exist_ok=True)
     builders = {
+        "001_moonwalker_construct.ipynb": moonwalker_construct,
+        "002_moonwalker_3d_path_test.ipynb": moonwalker_3d_path_test,
         "01_moonwalker.ipynb": moonwalker,
         "02_se2_piano.ipynb": se2,
         "03_point_maze.ipynb": maze,

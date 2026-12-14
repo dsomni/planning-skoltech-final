@@ -4,45 +4,63 @@ All numbers below come from the executed notebooks in `notebooks/` and the
 content-addressed runs in `results/runs/` (git-ignored). The notebooks contain
 the full tables, anytime curves, and path figures.
 
-## Moonwalker-2D (terrain cost)
+## Moonwalker-2D: editable saved maps
 
-Budget 1.5 s, seeds 0–2, start `(-4, 0)`, goal `(4, 0)`.
+Budget **10 s**, seeds 0–2, setups from `notebooks/01_moonwalker.ipynb`, maps
+loaded from `data/moonwalker/`. Both maps use the 10 × 10 domain with start
+`(0.5, 0.5)` and goal `(9.5, 9.5)`. The two stock-OMPL references use their
+path-length search; the Python RRT-Connect uses the true terrain objective for
+accounting and shortcutting.
 
-| Variant | Planner | Objective cost (median) | Terrain cost (median) |
-|---|---|---|---|
-| terrain | RRT-Connect | 12.355 | 12.355 |
-| terrain | AORRTC (exact patch) | **8.894** | **8.894** |
-| terrain | AORRTC vanilla (`c_hat` stored) | 11.483 | 11.483 |
-| planar (control) | AORRTC | 8.000 | 12.422 |
+### `1-3-separate`
 
-The planar AORRTC optimises horizontal distance and is therefore *worse* when
-scored by surface length. The terrain-aware AORRTC pays the exact surface cost
-and finds a lower surface-cost path. Vanilla AORRTC stores the planar estimate
-as its cost-to-come, so its search is optimistic and converges to a much worse
-surface cost.
+One broad hill and three circular obstacles. All 18 runs returned valid paths.
 
-### Cost-estimator counters (medians over 3 seeds)
+| Setup | Median surface cost | Median planar length |
+|---|---:|---:|
+| AORRTC-i | 14.986 | 12.734 |
+| AORRTC-r | 14.819 | 12.771 |
+| AORRTC-rs | 13.739 | 13.378 |
+| AORRTC* | **13.725** | 13.391 |
+| RRT-Connect-i | 15.100 | 12.922 |
+| RRT-Connect | 14.853 | 12.763 |
 
-| Planner | exact `c` calls | bound `c_hat` calls | integral evaluations |
-|---|---|---|---|
-| RRT-Connect | 54 | 0 | 3,456 |
-| AORRTC (exact patch) | 18,546 | 5,141,427 | 1,186,368 |
-| AORRTC vanilla | 137 | 22,583,110 | 8,768 |
-| planar AORRTC (control) | 88 | 0 | 0 |
+### `2-2-merged`
 
-The vanilla planner spends millions of cheap bound evaluations and almost no
-exact integrals; the patch spends exact integrals on promising edges and far
-fewer bound evaluations. This is the expected trade-off of the exact-cost
-patch.
+Two rotated anisotropic hills and two circular obstacles. All runs are valid
+except AORRTC-i: the direct start-goal line is collision free, so OMPL 2.0.3's
+AORRTC falls into its known zero-length simplification degeneracy (3/3 runs
+invalid). The setup remains in the quality table as a failed condition.
 
-OMPL parity on the flat map with a circular obstacle (1 s, seed 0):
+| Setup | Median surface cost | Median planar length |
+|---|---:|---:|
+| AORRTC-i | — | — |
+| AORRTC-r | 15.712 | 12.729 |
+| AORRTC-rs | 13.894 | 13.387 |
+| AORRTC* | **13.853** | 13.514 |
+| RRT-Connect-i | 15.721 | 12.756 |
+| RRT-Connect | 15.746 | 12.728 |
 
-| Implementation | Cost |
-|---|---|
-| Python RRT-Connect | 9.165 |
-| Python AORRTC | 8.066 |
-| OMPL RRT-Connect | 8.850 |
-| OMPL AORRTC | 8.063 |
+In both maps, the terrain-aware setups use longer planar paths but achieve
+lower surface cost. AORRTC* remains slightly better than AORRTC-rs in surface
+cost while using the cheap admissible filter.
+
+### Cost-accounting work for the two bar-plot setups
+
+Means ± sample standard deviation over three seeds. Full tables are in the
+per-map `total_counts.csv` and `best_counts.csv`.
+
+| Map | Setup | Total true `c` / integral calls | Total integral nodes | At-best true calls | At-best nodes |
+|---|---|---:|---:|---:|---:|
+| 1-3-separate | AORRTC-rs | 466,804 ± 1,768 | 29,875,029 ± 113,152 | 223,637 ± 52,582 | 14,312,341 ± 3,365,250 |
+| 1-3-separate | AORRTC* | 61,123 ± 2,718 | 3,911,851 ± 173,954 | 31,980 ± 8,676 | 2,046,720 ± 555,272 |
+| 2-2-merged | AORRTC-rs | 277,544 ± 3,429 | 17,762,155 ± 219,602 | 83,484 ± 74,013 | 5,342,336 ± 4,736,724 |
+| 2-2-merged | AORRTC* | 57,284 ± 1,630 | 3,666,197 ± 104,343 | 18,465 ± 2,691 | 1,181,781 ± 172,222 |
+
+`AORRTC-rs` makes no cheap-bound calls because its estimator is the exact cost,
+so all of its estimator work appears in the true/integral columns. OMPL's
+internal cost calls are not instrumented; the `2-2-merged` AORRTC-i row has
+only final-path scoring and is excluded from the count tables.
 
 ## SE(2) piano mover
 
@@ -81,8 +99,7 @@ checking is pure Python, so AORRTC performs few iterations in the budget.
 
 | File | Content |
 |---|---|
-| `moonwalker_anytime.png` | cost-vs-time, terrain objective |
-| `moonwalker_path.png` / `.gif` | best terrain path and animation |
+| `moonwalker_1-3-separate/`, `moonwalker_2-2-merged/` | per-map tables, terrain/planar curves, accounting bars, and per-setup 2-D/3-D path artifacts |
 | `se2_anytime.png`, `se2_path.png` / `.gif` | SE(2) curves, path, motion |
 | `maze_anytime.png`, `maze_path.png`, `maze_gym_path.gif` | maze curves, geometry, Gymnasium animation |
 | `mbm_box_scene.html` | interactive 3-D Panda scene and path |

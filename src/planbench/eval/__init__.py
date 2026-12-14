@@ -5,6 +5,7 @@ from planbench.eval.metrics import (
     anytime_curves,
     best_cost_at,
     ecdf,
+    path_length_curves,
     summary_table,
 )
 from planbench.eval.runner import execute, run_many
@@ -22,6 +23,7 @@ __all__ = [
     "ecdf",
     "execute",
     "median_iqr",
+    "path_length_curves",
     "run_id",
     "run_many",
     "summary_table",

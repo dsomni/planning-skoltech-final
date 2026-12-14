@@ -1,0 +1,39 @@
+{
+  "format": "planbench.moonwalker.map.v1",
+  "name": "mountain",
+  "low": [
+    0.0,
+    0.0
+  ],
+  "high": [
+    10.0,
+    10.0
+  ],
+  "start": [
+    0.5,
+    0.5
+  ],
+  "goal": [
+    9.5,
+    9.5
+  ],
+  "hills": [
+    {
+      "center": [
+        5.0,
+        5.0
+      ],
+      "height": 2.6,
+      "width_x": 2.0,
+      "width_y": 2.0,
+      "rotation": 0.0
+    }
+  ],
+  "obstacles": [
+    [
+      5.0,
+      5.0,
+      0.2
+    ]
+  ]
+}

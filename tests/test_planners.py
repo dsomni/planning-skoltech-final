@@ -7,7 +7,15 @@ import numpy as np
 from planbench.core.planner import Budget
 from planbench.core.validate import validate_path
 from planbench.envs import make_moonwalker_task, make_se2_task
-from planbench.planners import AORRTC, AORRTCTerrain, AORRTCVanilla, RRTConnect
+from planbench.planners import (
+    AORRTC,
+    AORRTCR,
+    AORRTCRS,
+    AORRTCStar,
+    AORRTCTerrain,
+    AORRTCVanilla,
+    RRTConnect,
+)
 
 
 def _assert_valid(task, result) -> None:
@@ -90,3 +98,30 @@ def test_invalid_cost_mode_rejected() -> None:
 
     with pytest.raises(ValueError):
         AORRTC(task, cost_mode="not-a-mode")
+
+
+def test_named_variants_expose_the_expected_cost_accounting() -> None:
+    """AORRTC-rs makes the estimator exact; AORRTC* keeps it cheap."""
+    task = make_moonwalker_task(flat=False, obstacles=((0.0, 0.0, 0.5),))
+    true_estimate = AORRTCRS(task, seed=0, range=0.5).solve(Budget(max_work=300))
+    patched = AORRTCStar(task, seed=0, range=0.5).solve(Budget(max_work=300))
+    _assert_valid(task, true_estimate)
+    _assert_valid(task, patched)
+
+    # AORRTC-rs passes c through the estimator, so it makes no calls to the
+    # actual cheap bound; every screening edge is an integral.
+    assert true_estimate.stats.edge_bound_calls == 0
+    assert true_estimate.stats.edge_cost_calls > 0
+    # The patched planner filters with cheap c_hat calls and integrates only
+    # survivors, so its true-cost count is much smaller.
+    assert patched.stats.edge_bound_calls > 0
+    assert patched.stats.edge_cost_calls > 0
+    assert true_estimate.stats.edge_cost_calls > patched.stats.edge_cost_calls
+    # The last solution event snapshots cumulative counts at the final
+    # incumbent; it cannot exceed the total cost of the whole run.
+    snapshot = patched.events[-1]
+    assert 0 < snapshot.edge_cost_calls <= patched.stats.edge_cost_calls
+    assert 0 < snapshot.edge_bound_calls <= patched.stats.edge_bound_calls
+    assert AORRTCR.name == "aorttc-r"
+    assert AORRTCRS.name == "aorttc-rs"
+    assert AORRTCStar.name == "aorttc-*"

@@ -9,6 +9,11 @@ It also implements the exact-cost patch from the terrain-cost proposal: the
 stored cost-to-come is ``G(parent) + c(parent, x_new)`` (the *true* edge cost),
 never ``c_hat``, and an edge is accepted only if that exact cost is below the
 active budget. ``c_hat`` is used only as an admissible filter.
+
+The experimental variants are explicit classes: ``AORRTCR`` follows the
+published pseudocode and stores ``c_hat``; ``AORRTCRS`` additionally replaces
+the edge estimator with the exact objective; ``AORRTCStar`` is the patched
+planner that stores exact costs and keeps the cheap admissible filter.
 """
 
 from __future__ import annotations
@@ -91,9 +96,12 @@ class AORRTC(Planner):
         metric_p: float = 2.0,
         metric_alpha: float = 1.0,
         cost_mode: str = "exact",
+        estimate_mode: str = "bound",
     ) -> None:
         if cost_mode not in {"exact", "estimate"}:
             raise ValueError("cost_mode must be 'exact' or 'estimate'")
+        if estimate_mode not in {"bound", "exact"}:
+            raise ValueError("estimate_mode must be 'bound' or 'exact'")
         super().__init__(
             task,
             seed=seed,
@@ -104,6 +112,7 @@ class AORRTC(Planner):
             metric_p=metric_p,
             metric_alpha=metric_alpha,
             cost_mode=cost_mode,
+            estimate_mode=estimate_mode,
         )
         self.range = float(range)
         self.simplify = bool(simplify)
@@ -115,6 +124,10 @@ class AORRTC(Planner):
         # "exact" is the terrain-proposal patch: G = G(parent) + c. "estimate"
         # reproduces the published pseudocode, which adds c_hat at line 29.
         self.cost_mode = cost_mode
+        # "bound" uses c_hat as the admissible edge estimator. "exact" passes
+        # c through the estimator interface, which is the AORRTC-rs control:
+        # the accounting is correct but every filter call performs an integral.
+        self.estimate_mode = estimate_mode
         self._nodes_start = 0
         self._nodes_goal = 0
 
@@ -127,8 +140,27 @@ class AORRTC(Planner):
         and makes the stored cost-to-come optimistic).
         """
         if self.cost_mode == "estimate":
-            return self._edge_bound(a, b)
+            return self._estimate(a, b)
         return self._edge_cost(a, b)
+
+    def _estimate(self, a: State, b: State) -> float:
+        """Evaluate the edge estimator and route it through the cost model.
+
+        With ``estimate_mode="exact"`` the true edge cost is deliberately
+        invoked through the estimator path. The objective's exact-cost counter
+        records each of those integral calls; the cheap-bound counter only sees
+        calls to the actual cheap lower-bound function.
+        """
+        if self.estimate_mode == "exact":
+            return self._edge_cost(a, b)
+        return self._edge_bound(a, b)
+
+    def _estimate_many(self, states: NDArray[np.float64], q: State) -> NDArray[np.float64]:
+        """Vectorised edge-estimator evaluation used by the budget filters."""
+        if self.estimate_mode == "exact":
+            # Exact-as-estimate control: every candidate edge is integrated.
+            return np.array([self._edge_cost(s, q) for s in states], dtype=float)
+        return self.task.objective.edge_cost_bound_many(states, q)
 
     def _extend_bounded(
         self,
@@ -151,7 +183,7 @@ class AORRTC(Planner):
         if cost_bounded:
             # Screen candidates with the admissible bound before steering; this
             # is line 46 of Algorithm 1.
-            cost_bound = self.task.objective.edge_cost_bound_many(tree.states, target)
+            cost_bound = self._estimate_many(tree.states, target)
             parent = tree.nearest_augmented(target, c_sample, self.metric, cost_bound)
             if parent is None:
                 return TRAPPED, -1, INF
@@ -181,18 +213,14 @@ class AORRTC(Planner):
         # active-tree vertex within the remaining budget. Without this check the
         # tree can keep re-extending from the same parent and never make the new
         # vertex admissible, an infinite loop.
-        if (
-            connect_mode
-            and cost_bounded
-            and g_new + self.task.objective.edge_cost_bound(new_state, target) >= budget
-        ):
+        if connect_mode and cost_bounded and g_new + self._estimate(new_state, target) >= budget:
             return TRAPPED, -1, INF
 
         if cost_bounded:
             # After a vertex is added, resample a tighter cost budget and look
             # for a cheaper parent at the same endpoint (lines 27-32).
             g_hat = space.distance(root, new_state)
-            edge_bounds = self.task.objective.edge_cost_bound_many(tree.states, new_state)
+            edge_bounds = self._estimate_many(tree.states, new_state)
             while g_hat < g_new - 1e-12:
                 b = self.rng.uniform(g_hat, g_new)
                 candidate = tree.nearest_augmented(new_state, b, self.metric, edge_bounds)
@@ -365,31 +393,63 @@ class AORRTC(Planner):
         return "timeout"
 
 
-class AORRTCVanilla(AORRTC):
-    """Algorithm 1 as published: stored costs use ``c_hat`` (line 29).
+class AORRTCR(AORRTC):
+    """AORRTC-r: Algorithm 1 as published, with ``c_hat`` stored at line 29.
 
-    Kept as an explicit baseline for the terrain-cost comparison. On a
-    path-length objective ``c == c_hat``, so this is identical to the exact
-    planner; the difference only appears for a non-Euclidean objective.
+    The true objective ``c`` is used to score complete paths, while the search
+    stores the admissible estimate ``c_hat``. On a path-length objective
+    ``c == c_hat``; for terrain this optimistic accounting is the gap described
+    in ``materials/AORRTC_Terrain_Cost_Proposal.pdf``.
     """
+
+    name = "aorttc-r"
+
+    def __init__(self, task: Any, seed: int = 0, **params: Any) -> None:
+        params.pop("cost_mode", None)
+        params.pop("estimate_mode", None)
+        super().__init__(task, seed=seed, cost_mode="estimate", estimate_mode="bound", **params)
+
+
+class AORRTCRS(AORRTC):
+    """AORRTC-rs: AORRTC-r with the edge estimator replaced by the exact cost.
+
+    Both the stored edge cost and the edge estimator use ``c``. Correct
+    accounting is restored, but every estimator invocation is now an integral.
+    The root-to-root admissible heuristics ``g_hat`` and ``h_hat`` remain
+    configuration-space lower bounds, as in the terrain proposal.
+    """
+
+    name = "aorttc-rs"
+
+    def __init__(self, task: Any, seed: int = 0, **params: Any) -> None:
+        params.pop("cost_mode", None)
+        params.pop("estimate_mode", None)
+        super().__init__(task, seed=seed, cost_mode="exact", estimate_mode="exact", **params)
+
+
+class AORRTCStar(AORRTC):
+    """AORRTC*: the terrain-cost patch from the proposal.
+
+    The stored cost-to-come is exact, ``G(parent) + c``, and the cheap
+    admissible ``c_hat`` is used only to filter candidates. This closes the
+    accounting gap while keeping most edge tests cheap.
+    """
+
+    name = "aorttc-*"
+
+    def __init__(self, task: Any, seed: int = 0, **params: Any) -> None:
+        params.pop("cost_mode", None)
+        params.pop("estimate_mode", None)
+        super().__init__(task, seed=seed, cost_mode="exact", estimate_mode="bound", **params)
+
+
+class AORRTCVanilla(AORRTCR):
+    """Backward-compatible name for the published-pseudocode baseline."""
 
     name = "aorttc-vanilla"
 
-    def __init__(self, task: Any, seed: int = 0, **params: Any) -> None:
-        params.pop("cost_mode", None)
-        super().__init__(task, seed=seed, cost_mode="estimate", **params)
 
-
-class AORRTCTerrain(AORRTC):
-    """Explicit patched planner from the terrain-cost proposal.
-
-    Exact costs are used for the stored cost-to-come and for acceptance; the
-    cheap bound is only a filter. This is the default behaviour of `AORRTC`;
-    the subclass makes the experimental condition explicit in the run records.
-    """
+class AORRTCTerrain(AORRTCStar):
+    """Backward-compatible name for the terrain-cost patch."""
 
     name = "aorttc-terrain"
-
-    def __init__(self, task: Any, seed: int = 0, **params: Any) -> None:
-        params.pop("cost_mode", None)
-        super().__init__(task, seed=seed, cost_mode="exact", **params)

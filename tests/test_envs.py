@@ -2,11 +2,22 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 
 from planbench.core.validate import validate_path
-from planbench.envs import make_moonwalker_task, make_se2_task
+from planbench.envs import (
+    Hill,
+    MoonwalkerMap,
+    MoonwalkerSpace,
+    load_moonwalker_map,
+    make_moonwalker_task,
+    make_moonwalker_task_from_map,
+    make_se2_task,
+    save_moonwalker_map,
+)
 from planbench.envs.se2_piano import wrap_angle
 
 
@@ -92,3 +103,70 @@ def test_point_maze_fixed_seed() -> None:
         task.space, task.objective, result.best_path, start=task.start, goal=task.goal
     )
     assert validation.valid
+
+
+def test_rotated_anisotropic_hill_gradient_matches_finite_difference() -> None:
+    hill = Hill(center=(2.0, 3.0), height=2.5, width_x=0.7, width_y=1.9, rotation=0.6)
+    x = np.array([2.3, 1.5])
+    y = np.array([3.2, 2.8])
+    gx, gy = hill.gradient(x, y)
+    eps = 1e-6
+    fd_x = (hill.evaluate(x + eps, y) - hill.evaluate(x - eps, y)) / (2.0 * eps)
+    fd_y = (hill.evaluate(x, y + eps) - hill.evaluate(x, y - eps)) / (2.0 * eps)
+    np.testing.assert_allclose(gx, fd_x, rtol=1e-6, atol=1e-8)
+    np.testing.assert_allclose(gy, fd_y, rtol=1e-6, atol=1e-8)
+
+
+def test_moonwalker_hills_sum_and_legacy_config_is_preserved() -> None:
+    hills = (
+        Hill(center=(2.0, 3.0), height=2.0, width_x=0.7, width_y=1.5, rotation=0.3),
+        Hill(center=(7.0, 6.0), height=1.2, width_x=1.4, width_y=0.5, rotation=1.1),
+    )
+    space = MoonwalkerSpace(low=(0.0, 0.0), high=(10.0, 10.0), hills=hills, amplitude=0.0)
+    x = np.array([2.4, 6.7])
+    y = np.array([3.1, 6.2])
+    np.testing.assert_allclose(
+        space.height(x, y), hills[0].evaluate(x, y) + hills[1].evaluate(x, y)
+    )
+
+    legacy = make_moonwalker_task(flat=True)
+    assert set(legacy.space.config()) == {
+        "name",
+        "amplitude",
+        "sigma_x",
+        "sigma_y",
+        "low",
+        "high",
+        "obstacles",
+    }
+
+
+def test_moonwalker_map_json_roundtrip_and_task(tmp_path) -> None:
+    map_config = MoonwalkerMap(
+        name="roundtrip",
+        hills=(
+            Hill(center=(3.0, 4.0), height=2.5, width_x=0.8, width_y=2.0, rotation=0.4),
+            Hill(center=(7.0, 2.0), height=-0.8, width_x=1.5, width_y=0.7, rotation=1.2),
+        ),
+        obstacles=((1.0, 8.0, 0.5), (8.0, 5.0, 0.7)),
+    )
+    map_dir = save_moonwalker_map(map_config, directory=tmp_path)
+    assert map_dir == tmp_path / "roundtrip"
+    assert (map_dir / "map.json").is_file()
+    loaded = load_moonwalker_map(map_dir)
+    assert loaded == map_config
+    assert load_moonwalker_map("roundtrip", directory=tmp_path) == map_config
+
+    task = make_moonwalker_task_from_map(loaded)
+    assert task.name == "roundtrip"
+    np.testing.assert_allclose(task.start, map_config.start)
+    np.testing.assert_allclose(task.goal, map_config.goal)
+    assert task.space.hills == loaded.hills
+    assert task.objective.name == "terrain"
+
+
+def test_moonwalker_legacy_flat_map_still_loads(tmp_path) -> None:
+    map_config = MoonwalkerMap(name="legacy", hills=())
+    legacy = tmp_path / "legacy.json"
+    legacy.write_text(json.dumps(map_config.to_dict()))
+    assert load_moonwalker_map(legacy) == map_config

@@ -2,14 +2,24 @@
 
 from planbench.viz.anytime import plot_anytime, plot_solve_rate, plot_work_curves
 from planbench.viz.gym_render import render_pointmaze_gif
+from planbench.viz.legend import place_legend_below
+from planbench.viz.moonwalker import (
+    animate_moonwalker_path,
+    plot_moonwalker_3d,
+    plot_moonwalker_map,
+)
 from planbench.viz.planar import animate_path, plot_cost_history, plot_task
 from planbench.viz.scene3d import plot_mbm_task
 
 __all__ = [
+    "animate_moonwalker_path",
     "animate_path",
+    "place_legend_below",
     "plot_anytime",
     "plot_cost_history",
     "plot_mbm_task",
+    "plot_moonwalker_3d",
+    "plot_moonwalker_map",
     "plot_solve_rate",
     "plot_task",
     "plot_work_curves",

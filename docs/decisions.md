@@ -45,3 +45,62 @@ classes make the experimental condition visible in run records.
 Every objective now counts exact-cost and bound evaluations. `RunStats` exposes
 `edge_cost_calls`, `edge_bound_calls`, and `integral_evals`; the moonwalker
 notebook reports them side by side for vanilla and patched AORRTC.
+
+## 2026-12-14 — Named AORRTC variants for the terrain gap
+
+The moonwalker experiment names the four conditions explicitly:
+`AORRTC-i` is stock OMPL AORRTC (path length, no source changes), `AORRTC-r`
+is the published pseudocode (`c_hat` stored), `AORRTC-rs` uses the exact cost
+through the estimator interface, and `AORRTC*` is the terrain patch (exact
+stored cost, cheap admissible filter). The reference set also compares stock
+OMPL `RRT-Connect-i` with the Python `RRT-Connect` that accounts with the true
+terrain cost. `AORRTC-i` and `RRT-Connect-i` can expose only a final path
+through the Python binding; the experiment uses a shared small obstacle and a
+fine OMPL state-validity-check resolution so stock OMPL paths do not graze the
+circular boundary.
+
+The experiment uses a 10 s budget and reports actual cheap-bound calls and
+actual true/integral calls in two windows: the whole run and cumulative work at
+the final best solution event. Each `SolutionEvent` snapshots the objective
+counters for the second window. Best-cost curves follow PDT's censoring
+convention: unsolved trials remain in the all-trial median as infinite cost, so
+the curves are non-increasing and only become finite once at least half the
+trials have solved. A second cost-vs-time plot rescores every stored event path
+by configuration-space path length and plots the running minimum; this is the
+best planar path found, not the planar length of the terrain incumbent.
+
+
+## 2026-12-14 — Editable Moonwalker maps
+
+Moonwalker maps are now represented as a sum of rotated, anisotropic Gaussian
+hills plus circular obstacles, with map bounds and start/goal as part of the
+configuration. `Hill(center, height, width_x, width_y, rotation)` is the
+primitive; `MoonwalkerMap` serializes to `data/moonwalker/<name>/map.json` and loads
+back into a planner task. A saved map directory also contains its `2d.png` and
+`3d.html` previews. The original single-hill constructor remains as a legacy
+path and keeps its run-config format. The construction notebook shows the 2-D
+height heatmap (no contour lines), a Plotly 3-D surface, JSON round-trip, and
+task creation for planner experiments.
+
+
+## 2026-12-14 — Two saved Moonwalker maps and experiment helpers
+
+Notebook 01 now loads both maps from `data/moonwalker/` and runs the same six
+setups through a single result-object API: one helper runs and derives the
+statistics, one visualises and saves, and the experiment-level wrapper calls
+both. Accounting bars are limited to `AORRTC-rs` and `AORRTC*` with the actual
+mean on each bar. Path/3-D visualisations reuse the map-construction plotting
+functions with an optional path argument. The `2-2-merged` map exposes OMPL
+2.0.3's zero-length AORRTC degeneration on an obstacle-free direct line; those
+runs are reported as invalid rather than hidden.
+
+
+## 2026-12-14 — Densified 3-D path rendering
+
+Sparse planner paths are sequences of planar waypoints. The 3-D renderer now
+resamples each planar segment at the space's motion resolution and projects the
+dense samples onto `H(x, y)` before drawing the Plotly path, so the path follows
+the terrain instead of cutting chords above hills. A standalone
+`002_moonwalker_3d_path_test.ipynb` checks this against a stored AORRTC-i path
+on `labyrinth` (falling back to a synthetic path when no stored run exists)
+without rerunning the planning experiments.

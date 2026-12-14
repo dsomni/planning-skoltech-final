@@ -7,6 +7,8 @@ import warnings
 import numpy as np
 import pandas as pd
 
+from planbench.core.path import path_length
+from planbench.core.space import Space
 from planbench.eval.store import RunStore
 
 
@@ -47,24 +49,69 @@ def anytime_curves(
     return curves
 
 
+def path_length_curves(
+    store: RunStore,
+    frame: pd.DataFrame,
+    grid: np.ndarray,
+    space: Space,
+    *,
+    valid_only: bool = True,
+) -> dict[str, list[np.ndarray]]:
+    """Best planar/configuration-space path length over time per planner.
+
+    The solution events were accepted under the primary objective, so a run's
+    accepted paths do not form a monotone sequence under a different metric.
+    This function rescores every stored event path with ``space``'s metric and
+    takes the running minimum: it answers "what is the shortest planar path
+    this run had found by time ``t``?", not "what is the planar length of the
+    terrain incumbent?". Keeping that distinction explicit avoids silently
+    plotting the wrong incumbent.
+    """
+    curves: dict[str, list[np.ndarray]] = {}
+    selected = frame[frame["solved"]] if valid_only else frame
+    if valid_only and "valid_path" in selected:
+        selected = selected[selected["valid_path"]]
+    for run_id, planner in zip(selected["run_id"], selected["planner"], strict=True):
+        events = store.events(run_id, include_path=True)
+        if events.empty:
+            continue
+        lengths = np.asarray(
+            [path_length(space, np.asarray(path, dtype=float)) for path in events["path"]],
+            dtype=float,
+        )
+        history = pd.DataFrame({"time": events["time"].to_numpy(), "cost": lengths})
+        curves.setdefault(str(planner), []).append(best_cost_at(history, grid))
+    return curves
+
+
 def aggregate_curves(
     curves: dict[str, list[np.ndarray]], grid: np.ndarray
 ) -> dict[str, dict[str, np.ndarray]]:
-    """Median and interquartile band per planner; failures stay as ``inf``."""
+    """Censored all-trial medians and quartiles per planner.
+
+    This follows the convention used for the paper's convergence plots (PDT):
+    a run that has not found a solution at time ``t`` is treated as having
+    infinite cost and remains in the sample. Each run's best-so-far curve is
+    non-increasing, so the all-trial median is non-increasing too. Dropping
+    censored runs with ``nanmedian`` would instead produce a conditional median
+    over whichever seeds happen to have solved, which can rise when a slower
+    seed first finds a relatively poor solution.
+    """
     aggregated: dict[str, dict[str, np.ndarray]] = {}
     for planner, runs in curves.items():
         if not runs:
             continue
         matrix = np.vstack(runs)
-        # Treat "no solution yet" as missing for the quantiles; the ECDF is the
-        # place where failures are counted explicitly. Columns before the first
-        # solution are all-NaN, which is expected.
-        finite = np.where(np.isfinite(matrix), matrix, np.nan)
+        # Keep ``inf`` in the sample; only then is the median finite once at
+        # least half of the trials have found a solution.
+        median = np.median(matrix, axis=0)
+        # NumPy's linear quantile interpolation performs arithmetic on the
+        # infinite censored entries and warns even though the finite band is
+        # what the plot consumes. Keep the values and silence that warning.
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
-            median = np.nanmedian(finite, axis=0)
-            q25 = np.nanquantile(finite, 0.25, axis=0)
-            q75 = np.nanquantile(finite, 0.75, axis=0)
+            q25 = np.quantile(matrix, 0.25, axis=0)
+            q75 = np.quantile(matrix, 0.75, axis=0)
         aggregated[planner] = {
             "median": median,
             "q25": q25,

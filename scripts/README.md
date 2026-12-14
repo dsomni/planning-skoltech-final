@@ -21,16 +21,18 @@ uv run python scripts/fetch_mbm.py --force  # re-download and re-extract
 
 ## `build_notebooks.py`
 
-Generates the four notebooks from source strings and executes them with the
+Generates the six notebooks from source strings and executes them with the
 `planbench` Jupyter kernel:
 
 ```bash
 uv run python scripts/build_notebooks.py
 ```
 
-It writes `notebooks/01_moonwalker.ipynb`, `02_se2_piano.ipynb`,
-`03_point_maze.ipynb`, and `04_mbm_panda.ipynb` with their outputs. Cached runs
-are reused through `RunStore`; remove `results/runs/` to force recomputation.
+It writes `notebooks/001_moonwalker_construct.ipynb`,
+`notebooks/002_moonwalker_3d_path_test.ipynb`, `notebooks/01_moonwalker.ipynb`,
+`02_se2_piano.ipynb`, `03_point_maze.ipynb`, and `04_mbm_panda.ipynb` with their
+outputs. Cached runs are reused through `RunStore`; remove `results/runs/` to
+force recomputation.
 
 Keep this script as the single source of truth for notebook content: editing a
 generated notebook directly is fine for exploration, but changes should be

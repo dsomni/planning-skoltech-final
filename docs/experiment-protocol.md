@@ -17,8 +17,8 @@ Reported runs use two budgets:
   ablations and parity. Work is deterministic given a seed and code version.
 
 Every run records `iterations`, `edge_evals`, `collision_checks`,
-`integral_evals`, `first_solution_time`, `first_solution_work`, and the full
-`SolutionEvent` trace.
+`integral_evals`, `first_solution_time`,
+`first_solution_work`, and the full `SolutionEvent` trace.
 
 ## 2. Metrics
 
@@ -28,18 +28,25 @@ Every run records `iterations`, `edge_evals`, `collision_checks`,
 | `t_first` | time of the first accepted solution (censored at budget) |
 | `w_first` | work of the first accepted solution |
 | `cost@t` | cost of the best solution at time `t`; `inf` if none |
+| `path_length@t` | best configuration-space path length found by time `t`, rescoring every stored event path and taking its running minimum |
 | `cost@w` | same, as a function of work |
 | final cost | cost of the last accepted solution |
 | solve rate | successes / runs, with Clopper–Pearson 95% interval |
 | work/edge | iterations and edge evaluations at the budget |
 | `edge_cost_calls` | exact `c` evaluations (including path costs and simplification) |
-| `edge_bound_calls` | cheap `c_hat` evaluations (including every candidate in vectorised filters) |
+| `edge_bound_calls` | actual calls to the objective's cheap lower-bound method (including every candidate in vectorised filters) |
 | `integral_evals` | height-field integral node evaluations (terrain objective) |
 | min clearance | minimum clearance along the best path (when supported) |
 
-Cost-vs-time plots show the median and interquartile band over seeds. Failed
-runs enter ECDFs as `inf`, never dropped. Tables report medians with bootstrap
-95% intervals.
+Cost-vs-time plots show the all-trial median and interquartile band over seeds.
+A run without a solution at time `t` is `inf` and remains in the sample; it is
+not dropped with `nanmedian`. Each run's best-so-far curve is non-increasing,
+so the median only becomes finite once at least half the seeds have solved and
+is then non-increasing. Failed runs enter ECDFs as `inf`, never dropped. Tables
+report medians with bootstrap 95% intervals; cost-call tables report mean ±
+sample standard deviation and distinguish the whole budget from the work up to
+the final best solution. Each `SolutionEvent` snapshots the cumulative cost
+counters at the moment it is emitted.
 
 ## 3. Queries and seeds
 
@@ -47,7 +54,7 @@ runs enter ECDFs as `inf`, never dropped. Tables report medians with bootstrap
   maze seed) and stores it in the run metadata.
 - Development queries and held-out queries are separate lists. Tuning happens
   only on development queries.
-- Use 3 seeds for integration pilots (the four notebooks) and 20+ for reported comparisons. Pair seeds
+- Use 3 seeds for integration pilots (the four experiment notebooks) and 20+ for reported comparisons. Pair seeds
   across planners within the same implementation; do not pair seeds across
   Python and C++ implementations (different RNG streams).
 
@@ -88,5 +95,5 @@ One executed notebook per task. Each notebook:
 4. shows the environment with the best path (and the search tree where useful);
 5. records the budget, seeds, planner parameters, and git version.
 
-Notebook outputs are committed for the four deliverable notebooks; use
-`nbstripout` everywhere else.
+Notebook outputs are committed for the four experiment notebooks and the map
+construction notebook; use `nbstripout` everywhere else.
