@@ -60,20 +60,20 @@ it is above the cheapest path of all runs:
 
 | Planner | mountain | serpentine | labyrinth |
 |---|---:|---:|---:|
-| From scratch, direct sampling and cheaper parent | 13.624 (0.0%) | 14.363 (0.1%) | 14.419 (0.5%) |
-| From scratch, rejection sampling and cheaper parent | 13.624 (0.0%) | 14.365 (0.1%) | 14.410 (0.5%) |
-| From scratch, configuration from the Panda | 13.634 (0.1%) | 14.403 (0.4%) | 14.428 (0.6%) |
-| AORRTC* | 13.641 (0.2%) | 14.412 (0.4%) | 14.510 (1.2%) |
-| AORRTC-rs | 13.657 (0.3%) | 14.524 (1.2%) | 14.677 (2.3%) |
+| From scratch, direct sampling and cheaper parent | 13.624 (0.0%) | 14.361 (0.1%) | 14.419 (0.5%) |
+| From scratch, rejection sampling and cheaper parent | 13.625 (0.0%) | 14.365 (0.1%) | 14.409 (0.5%) |
+| From scratch, configuration from the Panda | 13.635 (0.1%) | 14.403 (0.4%) | 14.431 (0.6%) |
+| AORRTC* | 13.641 (0.2%) | 14.412 (0.4%) | 14.508 (1.2%) |
+| AORRTC-rs | 13.657 (0.3%) | 14.521 (1.2%) | 14.677 (2.3%) |
 | AORRTC-r | 14.386 (5.6%) | 15.930 (11.0%) | 16.755 (16.8%) |
 | RRT-Connect | 14.406 (5.8%) | 16.448 (14.6%) | 17.250 (20.3%) |
-| AORRTC-i (OMPL) | 14.494 (6.4%) | 16.025 (11.7%) | 17.319 (20.8%) |
-| RRT-Connect-i (OMPL) | 15.001 (10.1%) | 18.059 (25.8%) | 18.472 (28.8%) |
+| AORRTC-i (OMPL) | 14.494 (6.4%) | 16.499 (15.0%) | 17.318 (20.7%) |
+| RRT-Connect-i (OMPL) | 14.985 (10.0%) | 17.693 (23.3%) | 18.453 (28.7%) |
 
 - Storing the surface length in the tree (AORRTC*, AORRTC-rs) makes the difference.
   AORRTC-r follows Algorithm 1 line by line, stores the flat distance, and stops
   improving after 0.2 s.
-- AORRTC* gets within 2% of the best known cost 3 to 6 times faster than AORRTC-rs on
+- AORRTC* gets within 2% of the best known cost about 3 and 6 times faster than AORRTC-rs on
   the first two maps, because it computes fewer surface lengths. On the labyrinth
   AORRTC-rs does not get there in 10 s.
 - The planner from scratch, configured as on the Panda, is level with AORRTC* or
@@ -92,7 +92,7 @@ it is above the cheapest path of all runs:
 ## Risks
 
 - Panda results from before the cylinder fix need a rerun on every scene except
-  `cage`, the only scene without cylinders. This includes notebook 04.
+  `cage`, the only scene without cylinders.
 - The Panda study has its own runner and stored results (`cache/`) and does not use
   `RunStore`. Every final path was checked with `validate_path`.
 - The budget is wall-clock time, with eight runs in parallel on one laptop. In

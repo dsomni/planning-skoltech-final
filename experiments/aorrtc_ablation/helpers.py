@@ -40,9 +40,9 @@ def problem(name="discs"):
     if name == "discs":
         return make_moonwalker_task(flat=True, objective="path_length", obstacles=DISCS, name="discs")
     if name == "maze":
-        from planbench.envs import make_point_maze_task
+        from maze import make_maze_task
 
-        return make_point_maze_task(seed=11)
+        return make_maze_task()
     from planbench.envs.mbm import make_mbm_task
 
     scene, request = name.split("/")

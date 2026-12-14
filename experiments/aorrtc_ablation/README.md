@@ -16,8 +16,9 @@ limits are in
 | `3_moonwalker.ipynb` | Dmitry's six planners on his three moonwalker maps, and the planner of the first two notebooks with the surface length as its cost. 20 seeds |
 | `aorrtc.py` | The planner |
 | `checks.py` | Tests of every function |
+| `maze.py` | The maze of Notebooks 1 and 2. `planbench` no longer has one |
 | `helpers.py`, `part6.py` | Plots, experiment runner, tables and figures. "Part 6" in the code comments is Notebook 2 |
-| `moonwalker_runs.py` | Runner, tables and figures of Notebook 3. The runs are stored in `results/runs/` (not in git; 5 to 10 minutes) |
+| `moonwalker_runs.py` | Runner, tables and figures of Notebook 3. The runs are stored in `results/runs/` (not in git; about 10 minutes) |
 | `rotate3d.py`, `search_player.py` | Interactive pictures in the notebook |
 | `path_video.py`, `task_videos.py`, `panda_meshes/` | The scripts and meshes behind the animations below |
 | `cache/` | Saved runs. Changing `aorrtc.py` or `helpers.py` starts them again (about 20 minutes) |
@@ -43,4 +44,4 @@ Then open a notebook with the kernel `planbench`.
 | `piano.gif` | Rectangle in a corridor and the two trees in (x, y, theta). The corridor is narrower (1.2 m) than in the project's task | `python task_videos.py piano` |
 
 The scripts write `.mp4` files, which git ignores; the GIFs are smaller copies. They
-need ffmpeg and the DejaVu Sans font (tested on Ubuntu).
+need MuJoCo (`uv pip install mujoco`), ffmpeg and the DejaVu Sans font (tested on Ubuntu).
