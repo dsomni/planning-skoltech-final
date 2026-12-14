@@ -6,44 +6,55 @@ the full tables, anytime curves, and path figures.
 
 ## Moonwalker-2D: editable saved maps
 
-Budget **10 s**, seeds 0–2, setups from `notebooks/01_moonwalker.ipynb`, maps
-loaded from `data/moonwalker/`. Both maps use the 10 × 10 domain with start
-`(0.5, 0.5)` and goal `(9.5, 9.5)`. The two stock-OMPL references use their
-path-length search; the Python RRT-Connect uses the true terrain objective for
-accounting and shortcutting.
+Budget **10 s**, seeds 0–2, setups from `notebooks/01_moonwalker_cost.ipynb`,
+maps loaded from `data/moonwalker/`. All three maps use the 10 × 10 domain with
+start `(0.5, 0.5)` and goal `(9.5, 9.5)`. The two stock-OMPL references use
+their path-length search; the Python RRT-Connect uses the true terrain
+objective for accounting and shortcutting. All 18 runs on each map returned
+valid paths.
 
-### `1-3-separate`
+### `mountain`
 
-One broad hill and three circular obstacles. All 18 runs returned valid paths.
+One hill and one circular obstacle on the direct line.
 
-| Setup | Median surface cost | Median planar length |
+| Setup | Median objective cost | Median space length |
 |---|---:|---:|
-| AORRTC-i | 14.986 | 12.734 |
-| AORRTC-r | 14.819 | 12.771 |
-| AORRTC-rs | 13.739 | 13.378 |
-| AORRTC* | **13.725** | 13.391 |
-| RRT-Connect-i | 15.100 | 12.922 |
-| RRT-Connect | 14.853 | 12.763 |
+| AORRTC-i | 14.495 | 12.734 |
+| AORRTC-r | 14.393 | 12.763 |
+| AORRTC-rs | 13.652 | 13.230 |
+| AORRTC* | 13.641 | 13.281 |
+| RRT-Connect-i | 14.875 | 13.230 |
+| RRT-Connect | 14.393 | 12.763 |
 
-### `2-2-merged`
+### `serpentine`
 
-Two rotated anisotropic hills and two circular obstacles. All runs are valid
-except AORRTC-i: the direct start-goal line is collision free, so OMPL 2.0.3's
-AORRTC falls into its known zero-length simplification degeneracy (3/3 runs
-invalid). The setup remains in the quality table as a failed condition.
+Four rotated anisotropic hills and five circular obstacles.
 
-| Setup | Median surface cost | Median planar length |
+| Setup | Median objective cost | Median space length |
 |---|---:|---:|
-| AORRTC-i | — | — |
-| AORRTC-r | 15.712 | 12.729 |
-| AORRTC-rs | 13.894 | 13.387 |
-| AORRTC* | **13.853** | 13.514 |
-| RRT-Connect-i | 15.721 | 12.756 |
-| RRT-Connect | 15.746 | 12.728 |
+| AORRTC-i | 16.513 | 12.754 |
+| AORRTC-r | 15.815 | 12.771 |
+| AORRTC-rs | 14.534 | 13.724 |
+| AORRTC* | 14.408 | 13.870 |
+| RRT-Connect-i | 17.932 | 13.563 |
+| RRT-Connect | 16.030 | 12.782 |
 
-In both maps, the terrain-aware setups use longer planar paths but achieve
-lower surface cost. AORRTC* remains slightly better than AORRTC-rs in surface
-cost while using the cheap admissible filter.
+### `labyrinth`
+
+Seven rotated anisotropic hills and ten circular obstacles.
+
+| Setup | Median objective cost | Median space length |
+|---|---:|---:|
+| AORRTC-i | 17.317 | 12.758 |
+| AORRTC-r | 16.797 | 12.817 |
+| AORRTC-rs | 14.633 | 14.195 |
+| AORRTC* | 14.492 | 13.568 |
+| RRT-Connect-i | 18.866 | 13.759 |
+| RRT-Connect | 17.289 | 12.811 |
+
+On all three maps, the terrain-aware setups take longer space paths but
+achieve lower objective cost, and AORRTC* remains slightly better than
+AORRTC-rs in objective cost while using the cheap admissible filter.
 
 ### Cost-accounting work for the two bar-plot setups
 
@@ -52,15 +63,17 @@ per-map `total_counts.csv` and `best_counts.csv`.
 
 | Map | Setup | Total true `c` / integral calls | Total integral nodes | At-best true calls | At-best nodes |
 |---|---|---:|---:|---:|---:|
-| 1-3-separate | AORRTC-rs | 466,804 ± 1,768 | 29,875,029 ± 113,152 | 223,637 ± 52,582 | 14,312,341 ± 3,365,250 |
-| 1-3-separate | AORRTC* | 61,123 ± 2,718 | 3,911,851 ± 173,954 | 31,980 ± 8,676 | 2,046,720 ± 555,272 |
-| 2-2-merged | AORRTC-rs | 277,544 ± 3,429 | 17,762,155 ± 219,602 | 83,484 ± 74,013 | 5,342,336 ± 4,736,724 |
-| 2-2-merged | AORRTC* | 57,284 ± 1,630 | 3,666,197 ± 104,343 | 18,465 ± 2,691 | 1,181,781 ± 172,222 |
+| mountain | AORRTC-rs | 472,331 ± 3,817 | 30,228,800 ± 244,342 | 167,787 ± 166,983 | 10,737,984 ± 10,686,805 |
+| mountain | AORRTC* | 55,505 ± 8,748 | 3,552,341 ± 559,866 | 20,969 ± 14,169 | 1,342,037 ± 906,789 |
+| serpentine | AORRTC-rs | 150,782 ± 705 | 9,649,685 ± 45,244 | 69,862 ± 65,663 | 4,470,763 ± 4,202,305 |
+| serpentine | AORRTC* | 43,676 ± 4,400 | 2,795,264 ± 281,619 | 14,455 ± 5,859 | 925,141 ± 375,007 |
+| labyrinth | AORRTC-rs | 92,372 ± 808 | 5,911,531 ± 51,802 | 52,491 ± 29,447 | 3,359,168 ± 1,884,562 |
+| labyrinth | AORRTC* | 38,983 ± 5,690 | 2,494,912 ± 364,175 | 19,126 ± 12,805 | 1,224,085 ± 819,531 |
 
 `AORRTC-rs` makes no cheap-bound calls because its estimator is the exact cost,
 so all of its estimator work appears in the true/integral columns. OMPL's
-internal cost calls are not instrumented; the `2-2-merged` AORRTC-i row has
-only final-path scoring and is excluded from the count tables.
+internal cost calls are not instrumented and are excluded from the count
+tables.
 
 ## SE(2) piano mover
 
@@ -99,7 +112,7 @@ checking is pure Python, so AORRTC performs few iterations in the budget.
 
 | File | Content |
 |---|---|
-| `moonwalker_1-3-separate/`, `moonwalker_2-2-merged/` | per-map tables, terrain/planar curves, accounting bars, and per-setup 2-D/3-D path artifacts |
+| `moonwalker_cost_mountain/`, `moonwalker_cost_serpentine/`, `moonwalker_cost_labyrinth/` | per-map tables, terrain/planar curves, accounting bars, and per-setup 2-D/3-D path artifacts |
 | `se2_anytime.png`, `se2_path.png` / `.gif` | SE(2) curves, path, motion |
 | `maze_anytime.png`, `maze_path.png`, `maze_gym_path.gif` | maze curves, geometry, Gymnasium animation |
 | `mbm_box_scene.html` | interactive 3-D Panda scene and path |

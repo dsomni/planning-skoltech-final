@@ -18,7 +18,7 @@ planner that stores exact costs and keeps the cheap admissible filter.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -34,6 +34,38 @@ INF = float("inf")
 TRAPPED = "trapped"
 ADVANCED = "advanced"
 REACHED = "reached"
+
+
+@dataclass(frozen=True)
+class AORRTCParams:
+    """Parameters shared by the AORRTC variants.
+
+    The named variants fix ``cost_mode`` and ``estimate_mode``; the remaining
+    fields are the search parameters from the original constructor.
+    """
+
+    range: float = 0.5
+    simplify: bool = True
+    simplify_iters: int = 150
+    bound_policy: Any = "strict"
+    metric_p: float = 2.0
+    metric_alpha: float = 1.0
+    cost_mode: str = "exact"
+    estimate_mode: str = "bound"
+
+    def __post_init__(self) -> None:
+        if self.cost_mode not in {"exact", "estimate"}:
+            raise ValueError("cost_mode must be 'exact' or 'estimate'")
+        if self.estimate_mode not in {"bound", "exact"}:
+            raise ValueError("estimate_mode must be 'bound' or 'exact'")
+
+
+def _resolve_aorttc_params(params: AORRTCParams | None, overrides: dict[str, Any]) -> AORRTCParams:
+    """Merge a parameter object with legacy keyword overrides."""
+    base = params if params is not None else AORRTCParams()
+    if not overrides:
+        return base
+    return replace(base, **overrides)
 
 
 @dataclass
@@ -89,45 +121,39 @@ class AORRTC(Planner):
         task: Any,
         seed: int = 0,
         *,
-        range: float = 0.5,
-        simplify: bool = True,
-        simplify_iters: int = 150,
-        bound_policy: str | Any = "strict",
-        metric_p: float = 2.0,
-        metric_alpha: float = 1.0,
-        cost_mode: str = "exact",
-        estimate_mode: str = "bound",
+        params: AORRTCParams | None = None,
+        **overrides: Any,
     ) -> None:
-        if cost_mode not in {"exact", "estimate"}:
-            raise ValueError("cost_mode must be 'exact' or 'estimate'")
-        if estimate_mode not in {"bound", "exact"}:
-            raise ValueError("estimate_mode must be 'bound' or 'exact'")
+        config = _resolve_aorttc_params(params, overrides)
         super().__init__(
             task,
             seed=seed,
-            range=range,
-            simplify=simplify,
-            simplify_iters=simplify_iters,
-            bound_policy=bound_policy if isinstance(bound_policy, str) else "custom",
-            metric_p=metric_p,
-            metric_alpha=metric_alpha,
-            cost_mode=cost_mode,
-            estimate_mode=estimate_mode,
+            range=config.range,
+            simplify=config.simplify,
+            simplify_iters=config.simplify_iters,
+            bound_policy=(
+                config.bound_policy if isinstance(config.bound_policy, str) else "custom"
+            ),
+            metric_p=config.metric_p,
+            metric_alpha=config.metric_alpha,
+            cost_mode=config.cost_mode,
+            estimate_mode=config.estimate_mode,
         )
-        self.range = float(range)
-        self.simplify = bool(simplify)
-        self.simplify_iters = int(simplify_iters)
-        self.bound_policy = make_bound_policy(bound_policy)
+        self.params = config
+        self.range = float(config.range)
+        self.simplify = bool(config.simplify)
+        self.simplify_iters = int(config.simplify_iters)
+        self.bound_policy = make_bound_policy(config.bound_policy)
         from planbench.core.metric import NeighborMetric
 
-        self.metric = NeighborMetric(p=metric_p, alpha=metric_alpha)
+        self.metric = NeighborMetric(p=config.metric_p, alpha=config.metric_alpha)
         # "exact" is the terrain-proposal patch: G = G(parent) + c. "estimate"
         # reproduces the published pseudocode, which adds c_hat at line 29.
-        self.cost_mode = cost_mode
+        self.cost_mode = config.cost_mode
         # "bound" uses c_hat as the admissible edge estimator. "exact" passes
         # c through the estimator interface, which is the AORRTC-rs control:
         # the accounting is correct but every filter call performs an integral.
-        self.estimate_mode = estimate_mode
+        self.estimate_mode = config.estimate_mode
         self._nodes_start = 0
         self._nodes_goal = 0
 
@@ -404,10 +430,22 @@ class AORRTCR(AORRTC):
 
     name = "aorttc-r"
 
-    def __init__(self, task: Any, seed: int = 0, **params: Any) -> None:
-        params.pop("cost_mode", None)
-        params.pop("estimate_mode", None)
-        super().__init__(task, seed=seed, cost_mode="estimate", estimate_mode="bound", **params)
+    def __init__(
+        self,
+        task: Any,
+        seed: int = 0,
+        *,
+        params: AORRTCParams | None = None,
+        **overrides: Any,
+    ) -> None:
+        overrides.pop("cost_mode", None)
+        overrides.pop("estimate_mode", None)
+        config = _resolve_aorttc_params(params, overrides)
+        super().__init__(
+            task,
+            seed=seed,
+            params=replace(config, cost_mode="estimate", estimate_mode="bound"),
+        )
 
 
 class AORRTCRS(AORRTC):
@@ -421,10 +459,22 @@ class AORRTCRS(AORRTC):
 
     name = "aorttc-rs"
 
-    def __init__(self, task: Any, seed: int = 0, **params: Any) -> None:
-        params.pop("cost_mode", None)
-        params.pop("estimate_mode", None)
-        super().__init__(task, seed=seed, cost_mode="exact", estimate_mode="exact", **params)
+    def __init__(
+        self,
+        task: Any,
+        seed: int = 0,
+        *,
+        params: AORRTCParams | None = None,
+        **overrides: Any,
+    ) -> None:
+        overrides.pop("cost_mode", None)
+        overrides.pop("estimate_mode", None)
+        config = _resolve_aorttc_params(params, overrides)
+        super().__init__(
+            task,
+            seed=seed,
+            params=replace(config, cost_mode="exact", estimate_mode="exact"),
+        )
 
 
 class AORRTCStar(AORRTC):
@@ -437,10 +487,22 @@ class AORRTCStar(AORRTC):
 
     name = "aorttc-*"
 
-    def __init__(self, task: Any, seed: int = 0, **params: Any) -> None:
-        params.pop("cost_mode", None)
-        params.pop("estimate_mode", None)
-        super().__init__(task, seed=seed, cost_mode="exact", estimate_mode="bound", **params)
+    def __init__(
+        self,
+        task: Any,
+        seed: int = 0,
+        *,
+        params: AORRTCParams | None = None,
+        **overrides: Any,
+    ) -> None:
+        overrides.pop("cost_mode", None)
+        overrides.pop("estimate_mode", None)
+        config = _resolve_aorttc_params(params, overrides)
+        super().__init__(
+            task,
+            seed=seed,
+            params=replace(config, cost_mode="exact", estimate_mode="bound"),
+        )
 
 
 class AORRTCVanilla(AORRTCR):

@@ -29,7 +29,8 @@ uv run pytest -m "not slow and not ompl and not mbm"
 | `test_planners.py` | RRT-Connect near-straight path, obstacle avoidance, AORRTC monotone improvements, terrain vs planar control, vanilla/patched and named-variant cost counters, event snapshots, SE(2) planning |
 | `test_store.py` | Content-addressed round trip, cache hit, step-function metrics, summary columns |
 | `test_mbm.py` | Panda URDF/FK, `box` query validity, 7-DoF planning and validation |
-| `test_viz.py` | Moonwalker heatmap path overlay and filled-obstacle 3-D path rendering |
+| `test_experiment.py` | Generic runner labels/columns, report-helper output files, automatic slugs |
+| `test_viz.py` | Moonwalker heatmap path overlay, filled-obstacle 3-D path rendering, and task-owned renderers |
 | `test_ompl.py` | Distributional parity with OMPL RRT-Connect and AORRTC on a flat+obstacle task; final-only `AORRTC-i`/`RRT-Connect-i` recording |
 
 Every planner result in the notebooks is also revalidated by

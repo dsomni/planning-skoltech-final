@@ -37,15 +37,16 @@ def anytime_curves(
     grid: np.ndarray,
     *,
     valid_only: bool = True,
+    group_column: str = "planner",
 ) -> dict[str, list[np.ndarray]]:
-    """Per-planner list of cost-vs-time curves, one per solved run."""
+    """Per-group list of cost-vs-time curves, one per solved run."""
     curves: dict[str, list[np.ndarray]] = {}
     selected = frame[frame["solved"]] if valid_only else frame
     if valid_only and "valid_path" in selected:
         selected = selected[selected["valid_path"]]
-    for run_id, planner in zip(selected["run_id"], selected["planner"], strict=True):
+    for run_id, group in zip(selected["run_id"], selected[group_column], strict=True):
         events = store.events(run_id)
-        curves.setdefault(str(planner), []).append(cost_curve(events, grid))
+        curves.setdefault(str(group), []).append(cost_curve(events, grid))
     return curves
 
 
@@ -56,22 +57,23 @@ def path_length_curves(
     space: Space,
     *,
     valid_only: bool = True,
+    group_column: str = "planner",
 ) -> dict[str, list[np.ndarray]]:
-    """Best planar/configuration-space path length over time per planner.
+    """Best configuration-space path length over time per group.
 
     The solution events were accepted under the primary objective, so a run's
     accepted paths do not form a monotone sequence under a different metric.
     This function rescores every stored event path with ``space``'s metric and
-    takes the running minimum: it answers "what is the shortest planar path
-    this run had found by time ``t``?", not "what is the planar length of the
-    terrain incumbent?". Keeping that distinction explicit avoids silently
-    plotting the wrong incumbent.
+    takes the running minimum: it answers "what is the shortest configuration-
+    space path this run had found by time ``t``?", not "what is the length of
+    the primary-objective incumbent?". Keeping that distinction explicit
+    avoids silently plotting the wrong incumbent.
     """
     curves: dict[str, list[np.ndarray]] = {}
     selected = frame[frame["solved"]] if valid_only else frame
     if valid_only and "valid_path" in selected:
         selected = selected[selected["valid_path"]]
-    for run_id, planner in zip(selected["run_id"], selected["planner"], strict=True):
+    for run_id, group in zip(selected["run_id"], selected[group_column], strict=True):
         events = store.events(run_id, include_path=True)
         if events.empty:
             continue
@@ -80,7 +82,7 @@ def path_length_curves(
             dtype=float,
         )
         history = pd.DataFrame({"time": events["time"].to_numpy(), "cost": lengths})
-        curves.setdefault(str(planner), []).append(best_cost_at(history, grid))
+        curves.setdefault(str(group), []).append(best_cost_at(history, grid))
     return curves
 
 

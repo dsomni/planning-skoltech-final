@@ -11,6 +11,7 @@ from planbench.planners import (
     AORRTC,
     AORRTCR,
     AORRTCRS,
+    AORRTCParams,
     AORRTCStar,
     AORRTCTerrain,
     AORRTCVanilla,
@@ -125,3 +126,23 @@ def test_named_variants_expose_the_expected_cost_accounting() -> None:
     assert AORRTCR.name == "aorttc-r"
     assert AORRTCRS.name == "aorttc-rs"
     assert AORRTCStar.name == "aorttc-*"
+
+
+def test_aortc_params_dataclass_roundtrip() -> None:
+    task = make_moonwalker_task(flat=True)
+    params = AORRTCParams(range=0.25, simplify_iters=10, estimate_mode="exact")
+    planner = AORRTC(task, seed=0, params=params)
+    assert planner.params == params
+    assert planner.range == 0.25
+    assert planner.cost_mode == "exact"
+    assert planner.estimate_mode == "exact"
+
+    variant = AORRTCR(task, seed=0, params=AORRTCParams(range=0.4))
+    assert variant.range == 0.4
+    assert variant.cost_mode == "estimate"
+    assert variant.estimate_mode == "bound"
+
+    import pytest
+
+    with pytest.raises(ValueError):
+        AORRTCParams(cost_mode="not-a-mode")
