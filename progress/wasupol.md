@@ -45,6 +45,10 @@ path counts as infinite cost.
 [All runs](../results/frozen/ablation/runs.csv) ·
 [Figure](../results/frozen/ablation/ablation.png)
 
+## Materials
+
+- [Overview of the code and the animations](../experiments/aorrtc_ablation/README.md)
+
 ## Risks
 
 - Panda results from before the cylinder fix need a rerun on every scene except
