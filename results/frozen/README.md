@@ -102,4 +102,7 @@ checking is pure Python, so AORRTC performs few iterations in the budget.
 | `moonwalker_1-3-separate/`, `moonwalker_2-2-merged/` | per-map tables, terrain/planar curves, accounting bars, and per-setup 2-D/3-D path artifacts |
 | `se2_anytime.png`, `se2_path.png` / `.gif` | SE(2) curves, path, motion |
 | `maze_anytime.png`, `maze_path.png`, `maze_gym_path.gif` | maze curves, geometry, Gymnasium animation |
+| `aorrtc_search.gif` | one AORRTC search on a 2-D map, step by step |
+| `panda_box.gif`, `maze.gif`, `moonwalker.gif`, `piano.gif` | paths of real runs, see `experiments/aorrtc_ablation/README.md` |
+| `ablation/` | ablation study on the Panda: all runs, summary and figure |
 | `mbm_box_scene.html` | interactive 3-D Panda scene and path |

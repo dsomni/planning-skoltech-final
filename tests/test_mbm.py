@@ -42,3 +42,15 @@ def test_mbm_forward_kinematics_shape() -> None:
     centers, radii = task.space.model.spheres(task.start)
     assert centers.shape == (len(radii), 3)
     assert np.all(radii > 0)
+
+
+def test_mbm_table_pick_endpoints_are_valid() -> None:
+    """With swapped cylinder dimensions, every `table_pick` goal was in collision."""
+    from planbench.envs.mbm import DATA_DIR, make_mbm_task
+
+    if not (DATA_DIR / "panda_spherized.urdf").exists():
+        pytest.skip("run scripts/fetch_mbm.py first")
+    for index in (1, 2, 3):
+        task = make_mbm_task("table_pick", index)
+        assert task.space.is_valid(task.start)
+        assert task.space.is_valid(task.goal)

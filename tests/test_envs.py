@@ -18,6 +18,7 @@ from planbench.envs import (
     make_se2_task,
     save_moonwalker_map,
 )
+from planbench.envs.mbm.primitives import Primitive
 from planbench.envs.se2_piano import wrap_angle
 
 
@@ -170,3 +171,10 @@ def test_moonwalker_legacy_flat_map_still_loads(tmp_path) -> None:
     legacy = tmp_path / "legacy.json"
     legacy.write_text(json.dumps(map_config.to_dict()))
     assert load_moonwalker_map(legacy) == map_config
+
+
+def test_cylinder_dimensions_are_length_then_radius() -> None:
+    # MotionBenchMaker stores [length, radius]: this one is 2 m long and 0.1 m thick.
+    cylinder = Primitive("cylinder", (2.0, 0.1), np.eye(3), np.zeros(3))
+    points = np.array([[0.0, 0.0, 0.9], [0.5, 0.0, 0.0], [0.0, 0.0, 1.5]])
+    assert cylinder.signed_distance(points) == pytest.approx([-0.1, 0.4, 0.5])
