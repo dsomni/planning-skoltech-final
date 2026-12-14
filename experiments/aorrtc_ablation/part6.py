@@ -12,6 +12,8 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.ticker import FormatStrFormatter, LogLocator, NullLocator
+from scipy.stats import beta, binom
 
 import aorrtc as A
 import helpers as H
@@ -124,27 +126,73 @@ def by_problem(frame, baseline="full"):
     return pd.DataFrame(table).loc[list(dict.fromkeys(frame.problem))]
 
 
-def show_medians_grid(frame, max_time, columns=5):
-    """Median best cost against time, one panel per problem. A line starts when half of the runs have a path."""
-    names, variants = list(dict.fromkeys(frame.problem)), list(dict.fromkeys(frame.variant))
-    n_rows, grid = -(-len(names) // columns), np.linspace(0, max_time, 300)
-    fig, axes = plt.subplots(n_rows, columns, figsize=(3.4 * columns, 2.9 * n_rows), squeeze=False, sharex=True)
-    for ax, p in zip(axes.flat, names):
-        for k, v in enumerate(variants):
+def clopper_pearson(k, n, level=0.99):
+    """Exact interval for a proportion, when k of n runs were successful."""
+    k, tail = np.asarray(k), (1 - level) / 2
+    low = np.where(k == 0, 0, beta.ppf(tail, k, n - k + 1))
+    high = np.where(k == n, 1, beta.ppf(1 - tail, k + 1, n - k))
+    return low, high
+
+
+def median_interval(values, level=0.99):
+    """Nonparametric interval for the median of each column: two of the sorted values, with no assumption on the distribution.
+
+    With n runs, the values number j and n + 1 - j enclose the true median with probability 1 - 2 P(Binomial(n, 1/2) < j).
+    The largest j that reaches `level` is used. With 10 runs that is j = 1, so the interval goes from the best to the worst run.
+    """
+    values, n = np.sort(values, axis=0), len(values)
+    j = 1
+    while 1 - 2 * binom.cdf(j, n, 0.5) >= level:
+        j += 1
+    return values[j - 1], values[n - j]
+
+
+def show_convergence(frame, max_time, variants=("full", "rejection sampling", "no cheaper parent"), columns=5, start=0.1):
+    """Success rate and median best cost against time for every problem, drawn as in Fig. 3 of the paper.
+
+    Top: runs with a path, with Clopper-Pearson 99% intervals. Bottom: median best cost, with nonparametric 99% intervals.
+    An unsolved run has infinite cost, so a band without an upper limit goes to the top of its panel.
+    """
+    names, order = list(dict.fromkeys(frame.problem)), list(dict.fromkeys(frame.variant))
+    n_rows, grid = -(-len(names) // columns), np.geomspace(start, max_time, 300)
+    fig = plt.figure(figsize=(3.4 * columns, 3.7 * n_rows + 0.5), layout="constrained")
+    cells = fig.subfigures(n_rows, columns, squeeze=False).flat
+    for i, (cell, p) in enumerate(zip(cells, names)):
+        top, bottom = cell.subplots(2, 1, sharex=True, height_ratios=(1, 1.5))
+        seen = []
+        for v in variants:
             curves = frame[(frame.problem == p) & (frame.variant == v)].curve
-            best = [[min((c for _, at, c in curve if at <= t), default=np.inf) for t in grid] for curve in curves]
-            m = np.median(best, axis=0)
-            ax.plot(grid, np.where(np.isfinite(m), m, np.nan), color=f"C{k}", lw=2.2 if k == 0 else 1.4, label=v)
-        ax.set_title(p, fontsize=10)
-        if not any(np.isfinite(line.get_ydata()).any() for line in ax.lines):
-            ax.text(0.5, 0.5, "fewer than half of\nthe runs found a path", ha="center", va="center", transform=ax.transAxes)
-            ax.set_yticks([])
-    for ax in axes.flat[len(names):]:
-        ax.axis("off")
-    fig.supxlabel("time [s]", fontsize=11)
-    fig.supylabel("median best cost", fontsize=11, x=0.005)
-    fig.legend(*axes[0][0].get_legend_handles_labels(), loc="upper center", ncols=len(variants), frameon=False)
-    fig.tight_layout(rect=(0.01, 0, 1, 0.95))
+            best = np.array([[min((c for _, at, c in curve if at <= t), default=np.inf) for t in grid] for curve in curves])
+            n, solved, median = len(best), np.isfinite(best).sum(axis=0), np.median(best, axis=0)
+            style = dict(color=f"C{order.index(v)}", lw=2.2 if v == "full" else 1.5, label=v)
+            band = dict(color=style["color"], alpha=0.15, lw=0)
+            low, high = clopper_pearson(solved, n)
+            top.plot(grid, 100 * solved / n, **style)
+            top.fill_between(grid, 100 * low, 100 * high, **band)
+            has = np.isfinite(median)
+            if has.any():
+                low, high = median_interval(best)
+                bottom.plot(grid[has], median[has], **style)
+                bottom.fill_between(grid[has], low[has], np.where(np.isfinite(high), high, 1e6)[has], **band)
+                seen += [low[has].min(), best[:, has][np.isfinite(best[:, has])].max()]
+        top.set(title=p, ylim=(-3, 103), yticks=(0, 50, 100), xscale="log", xlim=(start, max_time))
+        if seen:
+            bottom.set(yscale="log", ylim=(min(seen) * 0.97, max(seen) * 1.03))
+            bottom.yaxis.set_major_locator(LogLocator(subs=(1, 1.5, 2, 3, 4, 5, 6, 8)))
+            bottom.yaxis.set_major_formatter(FormatStrFormatter("%g"))
+            bottom.yaxis.set_minor_locator(NullLocator())
+        else:
+            bottom.text(0.5, 0.5, "fewer than half of\nthe runs found a path", ha="center", va="center", transform=bottom.transAxes)
+            bottom.set_yticks([])
+        bottom.xaxis.set_major_formatter(FormatStrFormatter("%g"))
+        for ax in (top, bottom):
+            ax.grid(alpha=0.25)
+        if i % columns == 0:
+            top.set_ylabel("success [%]")
+            bottom.set_ylabel("median cost")
+        if i >= len(names) - columns:
+            bottom.set_xlabel("time [s]")
+    fig.legend(*top.get_legend_handles_labels(), loc="outside upper center", ncols=len(variants), frameon=False)
 
 
 def _official_run(job):
