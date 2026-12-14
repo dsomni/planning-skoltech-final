@@ -13,7 +13,10 @@ Conventions
     space.is_motion_valid(a, b)       is the straight motion a -> b collision free?
     space.contains(x)                 inside the joint limits / map bounds?
   Use only these and the code also runs on the maze, SE(2) and the 7-DoF Panda.
-- The cost is path length, so c = c_hat = space.distance.
+- The cost of a path is its length, or the sum of `Options.cost` over its edges if that is given.
+    c      exact cost of an edge, from `edge_cost`: stored in the trees and used to compare paths
+    c_hat  lower bound of c, always space.distance: used for sampling, cost bounds and filters
+  For path length both are the same.
 - Randomness comes only from `rng` (numpy Generator).
 """
 
@@ -24,7 +27,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from planbench.core.path import path_length
 from planbench.core.planner import BudgetTracker
 from planbench.core.space import Space
 
@@ -107,6 +109,8 @@ class Options:
     resample: bool = True       # search for a cheaper parent in `extend` (L27-L32)
     simplify: bool = True       # shortcut each new solution (L2, L5)
     sampler: str = "rejection"  # "rejection" or "direct" informed sampling (L15)
+    # Exact cost of the straight motion a -> b, as cost(a, b). None: path length. Must never be less than space.distance.
+    cost: Callable[[np.ndarray, np.ndarray], float] | None = None
 
 
 @dataclass
@@ -126,6 +130,11 @@ class SearchResult:
     path: np.ndarray | None
     start_tree: Tree
     goal_tree: Tree
+
+
+def edge_cost(space: Space, opts: Options) -> Callable[[np.ndarray, np.ndarray], float]:
+    """The exact cost c(a, b) of a straight motion: `opts.cost`, or the distance if it is None."""
+    return space.distance if opts.cost is None else opts.cost
 
 
 # ------------------------------------------------------------------ Part 1: RRT-Connect
@@ -196,13 +205,14 @@ def extend(space: Space, tree: Tree, i_near: int, x_new: np.ndarray, rng: np.ran
         i_near (int): Index of the vertex that x_new can connect to.
         x_new (np.ndarray): State to add, shape (dim,).
         rng (np.random.Generator): Source of the random cost bounds in Part 3.
-        opts (Options): Uses `resample` and `alpha`.
+        opts (Options): Uses `resample`, `alpha` and `cost`.
 
     Returns:
         int: Index of the new vertex.
     """
+    cost = edge_cost(space, opts)
     i_parent = i_near
-    c_new = tree.costs[i_parent] + space.distance(tree.states[i_parent], x_new)  # L29
+    c_new = tree.costs[i_parent] + cost(tree.states[i_parent], x_new)  # L29
 
     if opts.resample:
         g_hat = space.distance(tree.root, x_new)  # no parent can give a lower cost than this
@@ -215,8 +225,12 @@ def extend(space: Space, tree: Tree, i_near: int, x_new: np.ndarray, rng: np.ran
             if i_near is None or i_near == i_parent or not space.is_motion_valid(tree.states[i_near], x_new):
                 break
 
-            i_parent = i_near
-            c_new = tree.costs[i_parent] + space.distance(tree.states[i_parent], x_new)
+            # `nearest` only compared the lower bound with c_rand. The exact cost can still be higher than now.
+            c_try = tree.costs[i_near] + cost(tree.states[i_near], x_new)
+            if c_try >= c_new:
+                break
+
+            i_parent, c_new = i_near, c_try
 
     return tree.add(x_new, i_parent, c_new)  # L33, L34: i_parent is the last parent that was valid
 
@@ -235,7 +249,7 @@ def connect(space: Space, tree: Tree, x: np.ndarray, c_left: float, rng: np.rand
         c_left (float): Cost this tree may still spend to reach x (c_max - c in L38). INF means no bound.
         rng (np.random.Generator): Passed on to `extend`.
         budget (BudgetTracker): Shared budget. `budget.exhausted()` says when to stop.
-        opts (Options): Uses `step`, `alpha` and `resample`.
+        opts (Options): Uses `step`, `alpha`, `resample` and `cost`.
 
     Returns:
         int or None: Index of the vertex at x, or None if x was not reached (blocked, too expensive,
@@ -258,6 +272,11 @@ def connect(space: Space, tree: Tree, x: np.ndarray, c_left: float, rng: np.rand
 
         i_new = extend(space, tree, i_near, x_new, rng, opts)  # L41
         i_last = i_near
+
+        # The exact cost of the step can be higher than the lower bound that `nearest` used. Stop if x cannot be
+        # reached below the bound any more. With path length this never happens, apart from rounding.
+        if opts.cost is not None and tree.costs[i_new] + space.distance(x_new, x) >= c_left:
+            return None
 
     return i_new if reached else None
 
@@ -369,7 +388,8 @@ def rrt_connect(space: Space, start: np.ndarray, goal: np.ndarray, c_max: float,
             break
 
         # A random cost for reaching it (L16): at least the straight line from the root of T_a, and at most
-        # what still leaves enough for the straight line to the root of T_b.
+        # what still leaves enough for the straight line to the root of T_b. Both are lower bounds, so they use
+        # the distance: the exact cost of the straight line can be higher than that of a detour.
         if c_max == INF:
             c_rand = INF
         else:
@@ -411,13 +431,14 @@ def aorrtc(space: Space, start: np.ndarray, goal: np.ndarray, rng: np.random.Gen
         rng (np.random.Generator): Source of randomness.
         budget (BudgetTracker): Shared by all searches. `budget.work` and `budget.elapsed()` give the work
             and the seconds used so far.
-        opts (Options): Uses `simplify` here; the rest is passed on.
+        opts (Options): Uses `simplify` and `cost` here; the rest is passed on.
         simplify (callable): Given. `simplify(path)` returns a shorter valid path, shape (m, dim).
             Use it if `opts.simplify`.
 
     Returns:
         list: One Solution per improvement, with strictly decreasing costs. Empty if no path was found.
     """
+    cost = edge_cost(space, opts)
     solutions = []
     c_min = INF  # no path yet, so the first search accepts any path
 
@@ -430,11 +451,11 @@ def aorrtc(space: Space, start: np.ndarray, goal: np.ndarray, rng: np.random.Gen
         # Shorten it first, so that the next search has to beat the shortened path.
         if opts.simplify:
             path = simplify(path)
-        cost = path_length(space, path)
+        c_path = sum(cost(a, b) for a, b in zip(path[:-1], path[1:]))
 
         # Keep every improvement with the budget used so far (L6-L8).
-        if cost < c_min:
-            c_min = cost
-            solutions.append(Solution(work=budget.work, time=budget.elapsed(), cost=cost, path=path))
+        if c_path < c_min:
+            c_min = c_path
+            solutions.append(Solution(work=budget.work, time=budget.elapsed(), cost=c_path, path=path))
 
     return solutions

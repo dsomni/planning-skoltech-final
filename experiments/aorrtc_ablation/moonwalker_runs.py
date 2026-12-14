@@ -9,7 +9,7 @@ import hashlib
 import os
 import time
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import fields, replace
+from dataclasses import replace
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -31,18 +31,14 @@ REPO = HERE.parents[1]
 FROZEN = REPO / "results" / "frozen" / "moonwalker_comparison"
 MAPS = ("mountain", "serpentine", "labyrinth")
 
-# `aorrtc.py` can plan with the surface length as soon as its Options have a field `cost`.
-HAS_SURFACE_COST = any(f.name == "cost" for f in fields(A.Options))
-CODE = hashlib.sha1((HERE / "aorrtc.py").read_bytes()).hexdigest()[:12]
-
 
 class FromScratch(Planner):
     """The planner of Notebooks 1 and 2 (`aorrtc.py`) behind the team's planner interface."""
 
     name = "aorrtc-from-scratch"
 
-    def __init__(self, task, seed=0, *, code=CODE, **options):
-        # `code` is part of the stored configuration, so an edit of aorrtc.py starts new runs.
+    def __init__(self, task, seed=0, *, code=None, **options):
+        # `code` only marks the stored run with the version of aorrtc.py, so that an edit starts new runs.
         super().__init__(task, seed=seed, code=code, **options)
         self.options = A.Options(**options)
 
@@ -72,6 +68,7 @@ FROM_SCRATCH = {
     OURS: (FromScratch, {"sampler": "direct", "resample": False}, "tab:blue", "-"),
     "with cheaper parent": (FromScratch, {"sampler": "direct", "resample": True}, "tab:cyan", "-"),
     "rejection sampling": (FromScratch, {"sampler": "rejection", "resample": False}, "tab:pink", "-"),
+    "rejection, cheaper parent": (FromScratch, {"sampler": "rejection", "resample": True}, "tab:brown", "-"),
 }
 PLANNERS = TEAM | FROM_SCRATCH
 OMPL = ("AORRTC-i", "RRT-Connect-i")
@@ -93,28 +90,29 @@ def _quiet():
 
 
 def _run(job):
-    name, label, seed, max_time = job
+    name, label, seed, max_time, code = job
     cls, params = PLANNERS[label][:2]
+    if cls is FromScratch:
+        params = params | {"code": code}
     record = RunStore(REPO / "results").run(cls, load(name)[1], seed, Budget(max_time=max_time), **params)
     return record["run_id"]
 
 
 def run_all(labels, seeds, max_time, maps=MAPS, workers=8):
     """One row per run. Finished runs are read from results/runs/ (not in git)."""
-    if not HAS_SURFACE_COST:
-        left_out = [label for label in labels if label in FROM_SCRATCH]
-        labels = [label for label in labels if label not in FROM_SCRATCH]
-        if left_out:
-            print(f"Left out: {', '.join(left_out)}. The Options in aorrtc.py have no field `cost` yet.")
-    jobs = [(name, label, int(s), float(max_time)) for name in maps for label in labels for s in seeds]
+    code = hashlib.sha1((HERE / "aorrtc.py").read_bytes()).hexdigest()[:12]
+    jobs = [(name, label, int(s), float(max_time), code) for name in maps for label in labels for s in seeds]
     t0, order = time.perf_counter(), np.random.default_rng(0).permutation(len(jobs))
     with ProcessPoolExecutor(workers, initializer=_quiet) as pool:
         ids = dict(zip(order, pool.map(_run, [jobs[i] for i in order])))
     store, rows = RunStore(REPO / "results"), []
     tasks = {name: load(name)[1] for name in maps}
-    for i, (name, label, seed, _) in enumerate(jobs):
+    problems = {}
+    for i, (name, label, seed, *_) in enumerate(jobs):
         record, events = store.record(ids[i]), store.events(ids[i])
         ok = bool(record["solved"] and record["valid_path"])  # an invalid path counts as no path
+        if not ok:
+            problems.setdefault(label, record["validation_reason"] or "no path found")
         path = store.path(ids[i]) if ok else None
         rows.append({
             "map": name, "planner": label, "seed": seed, "valid": ok,
@@ -125,6 +123,8 @@ def run_all(labels, seeds, max_time, maps=MAPS, workers=8):
             "curve": list(zip(events["time"], events["cost"])) if ok else [],
         })
     print(f"{len(jobs)} runs, {sum(r['valid'] for r in rows)} with a valid path ({time.perf_counter() - t0:.0f} s)")
+    for label, reason in problems.items():
+        print(f"  {label}, first failed run: {reason}")
     frame = pd.DataFrame(rows)
     frame["best"] = frame.groupby("map").cost.transform("min")  # the cheapest path that any run found on the map
     return frame

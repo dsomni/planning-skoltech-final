@@ -13,7 +13,7 @@ limits are in
 |---|---|
 | `1_understanding_aorrtc.ipynb` | Start here: AORRTC explained, built and checked step by step (Parts 0 to 5) |
 | `2_ablation.ipynb` | What each ingredient is worth on the Panda, and the configuration we choose |
-| `3_moonwalker.ipynb` | Dmitry's six planners on his three moonwalker maps, with 20 seeds. The planner of the first two notebooks joins when it can plan with the surface length |
+| `3_moonwalker.ipynb` | Dmitry's six planners on his three moonwalker maps, and the planner of the first two notebooks with the surface length as its cost. 20 seeds |
 | `aorrtc.py` | The planner |
 | `checks.py` | Tests of every function |
 | `helpers.py`, `part6.py` | Plots, experiment runner, tables and figures. "Part 6" in the code comments is Notebook 2 |

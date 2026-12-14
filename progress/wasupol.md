@@ -1,8 +1,9 @@
 # Wasupol · Which ingredients of AORRTC matter?
 
 **Recommendation.** Draw the informed samples directly instead of by rejection,
-and do not search for cheaper parents before the first path is found. If the cost is
-not the plain path length, the tree has to store the true cost.
+and on the Panda do not search for cheaper parents before the first path is found. On
+the 2-D moonwalker maps that search helps a little. If the cost is not the plain path
+length, the tree has to store the true cost.
 
 ## Done
 
@@ -17,7 +18,8 @@ not the plain path length, the tree has to store the true cost.
 - Fixed `simplify_path`: when the budget ended during vertex reduction, it returned a
   path without its end, which looks too cheap. Added a test.
 - Repeated Dmitry's comparison of six planners on his three moonwalker maps with
-  20 seeds ([Notebook 3](../experiments/aorrtc_ablation/3_moonwalker.ipynb)).
+  20 seeds, and gave the planner from scratch the surface length as its cost
+  ([Notebook 3](../experiments/aorrtc_ablation/3_moonwalker.ipynb)).
 
 ## Evidence: Panda
 
@@ -53,23 +55,31 @@ path counts as infinite cost.
 
 ## Evidence: moonwalker maps
 
-20 seeds, 10 s per run, all 360 paths valid. Median length on the surface, and how far
+20 seeds, 10 s per run, all 600 paths valid. Median length on the surface, and how far
 it is above the cheapest path of all runs:
 
 | Planner | mountain | serpentine | labyrinth |
 |---|---:|---:|---:|
-| AORRTC* | 13.641 (0.1%) | 14.412 (0.4%) | 14.510 (0.6%) |
-| AORRTC-rs | 13.657 (0.2%) | 14.524 (1.2%) | 14.677 (1.7%) |
-| AORRTC-r | 14.386 (5.6%) | 15.930 (11.0%) | 16.755 (16.1%) |
-| RRT-Connect | 14.406 (5.7%) | 16.448 (14.6%) | 17.250 (19.5%) |
-| AORRTC-i (OMPL) | 14.494 (6.4%) | 16.025 (11.6%) | 17.319 (20.0%) |
-| RRT-Connect-i (OMPL) | 15.001 (10.1%) | 18.059 (25.8%) | 18.472 (28.0%) |
+| From scratch, direct sampling and cheaper parent | 13.624 (0.0%) | 14.363 (0.1%) | 14.419 (0.5%) |
+| From scratch, rejection sampling and cheaper parent | 13.624 (0.0%) | 14.365 (0.1%) | 14.410 (0.5%) |
+| From scratch, configuration from the Panda | 13.634 (0.1%) | 14.403 (0.4%) | 14.428 (0.6%) |
+| AORRTC* | 13.641 (0.2%) | 14.412 (0.4%) | 14.510 (1.2%) |
+| AORRTC-rs | 13.657 (0.3%) | 14.524 (1.2%) | 14.677 (2.3%) |
+| AORRTC-r | 14.386 (5.6%) | 15.930 (11.0%) | 16.755 (16.8%) |
+| RRT-Connect | 14.406 (5.8%) | 16.448 (14.6%) | 17.250 (20.3%) |
+| AORRTC-i (OMPL) | 14.494 (6.4%) | 16.025 (11.7%) | 17.319 (20.8%) |
+| RRT-Connect-i (OMPL) | 15.001 (10.1%) | 18.059 (25.8%) | 18.472 (28.8%) |
 
 - Storing the surface length in the tree (AORRTC*, AORRTC-rs) makes the difference.
   AORRTC-r follows Algorithm 1 line by line, stores the flat distance, and stops
   improving after 0.2 s.
-- AORRTC* gets within 2% of the best known cost 3 to 6 times faster than AORRTC-rs,
-  because it computes fewer surface lengths.
+- AORRTC* gets within 2% of the best known cost 3 to 6 times faster than AORRTC-rs on
+  the first two maps, because it computes fewer surface lengths. On the labyrinth
+  AORRTC-rs does not get there in 10 s.
+- The planner from scratch, configured as on the Panda, is level with AORRTC* or
+  slightly cheaper. With the cheaper-parent search its paths are cheaper on 20, 19 and
+  13 of 20 seeds, by at most 0.3%. The sampler makes no clear difference to the final
+  cost in 2-D, so it does not explain the small lead over AORRTC*.
 
 [All runs](../results/frozen/moonwalker_comparison/runs.csv) ·
 [Figure](../results/frozen/moonwalker_comparison/convergence.png) ·
@@ -91,9 +101,6 @@ it is above the cheapest path of all runs:
 - `cage` is not covered, and self-collision of the Panda is not checked.
 
 ## Next
-
-Add the surface length to `aorrtc.py` and test on the moonwalker maps whether the
-choices from the Panda also hold there.
 
 Put direct sampling into the `planbench` planner, which still uses rejection
 sampling, and repeat the comparison there.
