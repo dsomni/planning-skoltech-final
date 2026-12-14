@@ -19,7 +19,7 @@ from matplotlib.patches import Circle
 from matplotlib.ticker import FormatStrFormatter, MaxNLocator
 
 import aorrtc as A
-from part6 import median_interval
+from ablation import median_interval
 from planbench.core.path import densify_path, path_length, simplify_path
 from planbench.core.planner import Budget, Planner, SolutionEvent
 from planbench.envs import load_moonwalker_map, make_moonwalker_task_from_map
@@ -27,7 +27,7 @@ from planbench.eval import RunStore
 from planbench.planners import AORRTCI, AORRTCR, AORRTCRS, AORRTCStar, RRTConnect, RRTConnectI
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[1]
+REPO = HERE.parents[2]
 FROZEN = REPO / "results" / "frozen" / "moonwalker_comparison"
 MAPS = ("mountain", "serpentine", "labyrinth")
 

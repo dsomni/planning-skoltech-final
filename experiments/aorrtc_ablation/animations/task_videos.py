@@ -24,9 +24,10 @@ import numpy as np
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 from PIL import Image, ImageDraw
 
+import path_video as V  # first: it adds the folder of aorrtc.py and helpers.py to the search path
+
 import aorrtc as A
 import helpers as H
-import path_video as V
 from planbench.core.planner import Budget
 from planbench.envs import make_moonwalker_task, make_se2_task
 from planbench.planners import AORRTC

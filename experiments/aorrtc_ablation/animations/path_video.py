@@ -4,6 +4,8 @@ MuJoCo only draws. The pose of every Panda link comes from the kinematics the pl
 exactly the configurations on the path. No physics is simulated.
 The stand under the Panda and the floor are decoration: the planner does not know them.
 The meshes in panda_meshes/ come from franka_description (Franka Emika, Apache 2.0).
+
+Run `python path_video.py box`, `maze` or `table_pick`.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 os.environ.setdefault("MUJOCO_GL", "egl")  # render without a window
@@ -20,6 +23,8 @@ import mujoco
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy.spatial.transform import Rotation
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # aorrtc.py and helpers.py
 
 MESHES = Path(__file__).parent / "panda_meshes"
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
@@ -318,3 +323,7 @@ def table_pick(output="panda_table_pick.mp4"):
                "Panda, table_pick/2\nMove the hand to the\nred can on the table\nCost: hand travel and turn", "m", speed=1.2, cost=task.objective.edge_cost,
                planner="AORRTC*")
     return output
+
+
+if __name__ == "__main__":
+    print({"box": lambda: demo("box/1"), "maze": lambda: demo("maze"), "table_pick": table_pick}[sys.argv[1]]())

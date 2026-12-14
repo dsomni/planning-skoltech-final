@@ -29,6 +29,7 @@ from planbench.viz.planar import plot_task
 import rotate3d
 
 HERE = Path(__file__).parent
+CACHE = HERE.parent / "cache"  # saved results of the long experiments
 START, GOAL, PATH, CAND = "tab:green", "tab:red", "tab:blue", "tab:orange"
 DISCS = ((0, -1.3, 0.5), (0, -0.45, 0.5), (0, 1.35, 0.55), (0, 2.3, 0.6), (-2, 0.2, 0.55), (2, 0.6, 0.5))
 
@@ -441,7 +442,7 @@ def run_experiment(variants, problems, seeds, *, max_work=None, max_time=None, w
     import planbench.envs.mbm.primitives as prim
 
     code = b"".join(Path(p).read_bytes() for p in (HERE / "aorrtc.py", __file__, prim.__file__))
-    file = HERE / "cache" / (hashlib.sha1(key.encode() + code).hexdigest()[:12] + ".pkl")
+    file = CACHE / (hashlib.sha1(key.encode() + code).hexdigest()[:12] + ".pkl")
     if file.exists():
         return pd.read_pickle(file)
     jobs = [(k, v, p, s, max_work, max_time) for p in problems for s in seeds for k, v in variants.items()]

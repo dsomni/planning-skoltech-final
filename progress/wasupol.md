@@ -9,7 +9,7 @@ length, the tree has to store the true cost.
 
 - Fixed the swapped cylinder dimensions in the Panda collision check, with two
   tests. Requests with a collision-free start and goal go from 200 to 699 of 700.
-- Wrote AORRTC from scratch ([code](../experiments/aorrtc_ablation/aorrtc.py))
+- Wrote AORRTC from scratch ([code](../experiments/aorrtc_ablation/src/aorrtc.py))
   and checked every function
   ([Notebook 1](../experiments/aorrtc_ablation/1_understanding_aorrtc.ipynb)). On the 2-D test problem its median final cost is
   8.098, against 8.085 for the `planbench` planner (10 seeds, same work budget).

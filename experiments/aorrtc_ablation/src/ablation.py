@@ -1,4 +1,4 @@
-"""Given code for Part 6: where the time goes, a picture of direct sampling, and the tables and figure of the experiment.
+"""Given code for Notebook 2: where the time goes, a picture of direct sampling, and the tables and figure of the experiment.
 
 Kept apart from helpers.py, because a change in helpers.py makes `run_experiment` run everything again.
 """
@@ -211,7 +211,7 @@ def add_official_placement(frame, max_time, workers=8):
     """`frame` plus one more variant: cheaper parents only after the first path, and not in `connect`. Saved in cache/."""
     jobs = [(p, int(s), None, max_time) for p, s in frame[["problem", "seed"]].drop_duplicates().itertuples(index=False)]
     code = b"".join((H.HERE / name).read_bytes() for name in ("aorrtc.py", "helpers.py"))
-    file = Path(H.HERE) / "cache" / ("official_" + hashlib.sha1(repr(jobs).encode() + code).hexdigest()[:12] + ".pkl")
+    file = H.CACHE / ("official_" + hashlib.sha1(repr(jobs).encode() + code).hexdigest()[:12] + ".pkl")
     if not file.exists():
         with ProcessPoolExecutor(workers) as pool:
             order = np.random.default_rng(0).permutation(len(jobs))
