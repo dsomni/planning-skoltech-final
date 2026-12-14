@@ -10,7 +10,7 @@ without rerunning anything.
 |---|---|---|
 | `001_moonwalker_construct.ipynb` | Editable 10 × 10 Moonwalker map: multiple rotated anisotropic hills, obstacles, heatmap, 3-D view, and `map.json`/`2d.png`/`3d.html` bundle save | `viz3d` |
 | `002_moonwalker_3d_path_test.ipynb` | Dense surface projection of a stored or fallback path on `labyrinth` | `viz3d` |
-| `01_moonwalker.ipynb` | Two saved 10 × 10 Moonwalker maps; six setups, 10 s runs, cost-count tables/bars, terrain and planar curves, per-setup paths/GIFs/3-D | `ompl`, `viz3d` |
+| `01_moonwalker_cost.ipynb` | Three saved 10 × 10 Moonwalker maps; six setups, 10 s runs, generic cost-time/path/accounting helpers, per-map result objects, curves, count bars, path/GIF/3-D artifacts | `ompl`, `viz3d` |
 | `02_se2_piano.ipynb` | `1.2 x 0.6` rectangle in an L-corridor; angle wrapping | — |
 | `03_point_maze.ipynb` | `PointMaze_UMaze-v3`, seed 13; Gymnasium-rendered GIF | `gym` |
 | `04_mbm_panda.ipynb` | MotionBenchMaker Panda `box`, index 1; 3-D plotly scene | `viz3d` + MBM data |
@@ -45,7 +45,7 @@ because the 7-DoF collision check is pure Python).
 
 ## Outputs
 
-- `results/frozen/moonwalker_<map-name>/` — per-map tables, cost curves,
+- `results/frozen/moonwalker_<experiment-name>/` — per-map tables, cost curves,
   accounting bars, and per-setup path PNG/GIF/3-D artifacts.
 - `results/frozen/*.png` — other anytime curves and path figures.
 - `results/frozen/*.gif` — other motion animations
@@ -58,11 +58,15 @@ and 3-D path-test notebooks.
 
 ## Notes
 
-- `01_moonwalker` loads two saved maps from `data/moonwalker/`. The
-  `2-2-merged` map has no obstacle on the direct start-goal line, so OMPL 2.0.3
-  AORRTC falls into its known zero-length simplification degeneration there; the
-  notebook reports those runs as invalid. OMPL state-validity checking uses a
-  fine resolution to avoid paths that merely graze an obstacle boundary.
+- `01_moonwalker_cost` loads `mountain`, `serpentine`, and `labyrinth` from
+  `data/moonwalker/<name>/map.json`. It imports `Setup`, `Experiment`, and
+  `run_experiment` from `planbench.eval`, and the cost-time/path/accounting
+  result helpers from `planbench.viz.report`. The notebook only supplies the
+  Moonwalker task wrapper, labels, and setup list. Path rendering is requested
+  from the task interface (`plot_path`, `animate_path`, `plot_path_3d`); the
+  Moonwalker task overrides these with its map-specific renderers. OMPL
+  state-validity checking uses a fine resolution to avoid paths that merely
+  graze an obstacle boundary.
 - `001_moonwalker_construct` constructs, serializes, and visualises editable
   Moonwalker maps from rotated anisotropic hills and circular obstacles. Each
   saved map is a directory with `map.json`, `2d.png`, and `3d.html`.

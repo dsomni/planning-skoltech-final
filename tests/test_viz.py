@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from planbench.envs import Hill, MoonwalkerMap
+from planbench.envs import Hill, MoonwalkerMap, MoonwalkerTask, make_moonwalker_task_from_map
 from planbench.viz import plot_moonwalker_3d, plot_moonwalker_map
 
 
@@ -49,3 +49,19 @@ def test_moonwalker_3d_has_gray_obstacle_fills_and_optional_path() -> None:
     np.testing.assert_allclose(np.asarray(path_trace.z), expected_z)
     obstacle_traces = [trace for trace in fig.data if trace.type == "mesh3d"]
     assert all(trace.color == "gray" for trace in obstacle_traces)
+
+
+def test_environment_owns_moonwalker_path_rendering() -> None:
+    map_config = _map()
+    task = make_moonwalker_task_from_map(map_config)
+    assert isinstance(task, MoonwalkerTask)
+    path = np.array([[0.5, 0.5], [2.0, 2.0], [5.0, 5.0], [9.5, 9.5]])
+
+    fig = task.plot_path(path, title="task-rendered path")
+    assert fig is not None
+    plt.close(fig)
+
+    pytest.importorskip("plotly")
+    fig_3d = task.plot_path_3d(path, title="task-rendered 3-D path")
+    assert fig_3d is not None
+    assert any(trace.type == "scatter3d" and trace.name == "path" for trace in fig_3d.data)

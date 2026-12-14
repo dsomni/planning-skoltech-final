@@ -104,3 +104,37 @@ the terrain instead of cutting chords above hills. A standalone
 `002_moonwalker_3d_path_test.ipynb` checks this against a stored AORRTC-i path
 on `labyrinth` (falling back to a synthetic path when no stored run exists)
 without rerunning the planning experiments.
+
+
+## 2026-12-14 — AORRTC parameter dataclass and environment-owned path visuals
+
+AORRTC search parameters now live in the frozen `AORRTCParams` dataclass.
+`AORRTC` accepts either that object or the original keyword overrides; the
+named variants still force their defining `cost_mode`/`estimate_mode`. The
+notebook setup objects use the dataclass directly, while `RunStore` receives
+plain parameter dictionaries.
+
+Path rendering is part of the task/environment interface: `Task.plot_path`,
+`Task.animate_path`, and `Task.plot_path_3d` provide generic 2-D defaults,
+and Moonwalker overrides them through `MoonwalkerTask` with its heatmap,
+animation, and 3-D surface. This removes environment-specific plotting
+callbacks from the experiment notebook. The Moonwalker notebook's former monolithic
+visualisation helper is split into `plot_cost_time_results`,
+`plot_path_results`, and `plot_cost_accounting_results`; the last receives
+an explicit list of setup labels for its bars. Setup artifact slugs are
+derived from labels by lowercasing and mapping `*` to `_star`.
+
+
+## 2026-12-14 — Reusable experiment runner and result helpers
+
+The Moonwalker notebook's generic pieces now live in the package.
+`planbench.eval.experiment` provides `Setup`, `Experiment`, and
+`run_experiment`; the runner accepts any `Task`, runs each labeled setup
+through the shared `RunStore`, and derives generic `objective_cost` and
+`space_length` columns. Label-level grouping keeps multiple configurations of
+the same planner class distinct. `planbench.viz.report` provides
+`plot_cost_time_results`, `plot_path_results`, and
+`plot_cost_accounting_results`, plus `slugify`. The helpers accept the result
+object and a `RunStore`; path rendering still comes from the task interface.
+The Moonwalker notebook is now only the task wrapper plus its setup and label
+choices.

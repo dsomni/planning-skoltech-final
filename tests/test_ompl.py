@@ -25,7 +25,10 @@ def test_rrtconnect_matches_ompl_distributionally() -> None:
     from planbench.planners.ompl_adapter import OMPLPlanner
 
     task = make_moonwalker_task(flat=True, obstacles=((0.0, 0.0, 0.5),))
-    ours = RRTConnect(task, seed=0, range=0.5, simplify=True).solve(Budget(max_work=5000))
+    # OMPL RRTConnect returns its first unsimplified solution, so compare
+    # against the unsimplified Python first solution as well. Comparing
+    # with the shortcut Python path made this parity check seed-dependent.
+    ours = RRTConnect(task, seed=0, range=0.5, simplify=False).solve(Budget(max_work=5000))
     ompl = OMPLPlanner(task, seed=0, planner="rrtconnect", range=0.5).solve(Budget(max_time=1.0))
     assert ours.solved and ompl.solved
     # Both should find a path that clears the obstacle; exact paths differ.

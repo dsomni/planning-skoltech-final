@@ -204,6 +204,65 @@ class MoonwalkerMap:
         )
 
 
+@dataclass
+class MoonwalkerTask(Task):
+    """Moonwalker task with its environment-specific path renderers.
+
+    The base :class:`Task` methods provide generic 2-D rendering. Moonwalker
+    overrides them so the notebook can ask the task object for its heatmap
+    figure, animation, and 3-D surface without passing plotting callbacks.
+    """
+
+    map_config: MoonwalkerMap | None = None
+
+    def plot_path(
+        self, path: NDArray[np.float64], *, title: str | None = None, **kwargs: Any
+    ) -> Any:
+        if self.map_config is None:
+            return super().plot_path(path, title=title, **kwargs)
+        from planbench.viz.moonwalker import plot_moonwalker_map
+
+        kwargs.setdefault("resolution", 300)
+        return plot_moonwalker_map(self.map_config, path=path, title=title, **kwargs)
+
+    def animate_path(
+        self,
+        path: NDArray[np.float64],
+        filename: str | Path | None = None,
+        *,
+        title: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        if self.map_config is None:
+            return super().animate_path(path, filename, title=title, **kwargs)
+        from planbench.viz.moonwalker import animate_moonwalker_path
+
+        kwargs.setdefault("resolution", 220)
+        kwargs.setdefault("dpi", 65)
+        kwargs.setdefault("max_frames", 30)
+        return animate_moonwalker_path(
+            self.map_config,
+            path,
+            filename,
+            title=title,
+            **kwargs,
+        )
+
+    def plot_path_3d(
+        self,
+        path: NDArray[np.float64],
+        *,
+        title: str | None = None,
+        **kwargs: Any,
+    ) -> Any | None:
+        if self.map_config is None:
+            return None
+        from planbench.viz.moonwalker import plot_moonwalker_3d
+
+        kwargs.setdefault("resolution", 70)
+        return plot_moonwalker_3d(self.map_config, path=path, title=title, **kwargs)
+
+
 class MoonwalkerSpace(EuclideanSpace):
     """Bounded plane with Gaussian hills and circular obstacles."""
 
@@ -380,7 +439,7 @@ def make_moonwalker_task(
     quadrature_nodes: int = 64,
     objective: str = "terrain",
     name: str | None = None,
-) -> Task:
+) -> MoonwalkerTask:
     """The proposal's benchmark: start (-4, 0), goal (4, 0).
 
     ``flat=True`` sets ``H = 0``. The terrain objective then reduces to planar
@@ -395,15 +454,27 @@ def make_moonwalker_task(
     )
     terrain = "flat" if flat else "hill"
     task_name = name or f"moonwalker-{terrain}-{objective}"
-    return Task(
+    start = np.array([-4.0, 0.0])
+    goal = np.array([4.0, 0.0])
+    map_config = MoonwalkerMap(
+        name=task_name,
+        low=tuple(space.low),
+        high=tuple(space.high),
+        start=tuple(start),
+        goal=tuple(goal),
+        hills=space.hills,
+        obstacles=space.obstacles,
+    )
+    return MoonwalkerTask(
         name=task_name,
         space=space,
         objective=_moonwalker_objective(
             space, objective, quadrature_nodes, label="flat" if flat else "hill"
         ),
-        start=np.array([-4.0, 0.0]),
-        goal=np.array([4.0, 0.0]),
+        start=start,
+        goal=goal,
         meta={"description": "point robot on a Gaussian height field", "flat": flat},
+        map_config=map_config,
     )
 
 
@@ -413,10 +484,10 @@ def make_moonwalker_task_from_map(
     quadrature_nodes: int = 64,
     objective: str = "terrain",
     name: str | None = None,
-) -> Task:
+) -> MoonwalkerTask:
     """Build a planner task from a saved/constructed :class:`MoonwalkerMap`."""
     space = map_config.make_space()
-    return Task(
+    return MoonwalkerTask(
         name=name or map_config.name,
         space=space,
         objective=_moonwalker_objective(space, objective, quadrature_nodes, label=map_config.name),
@@ -426,6 +497,7 @@ def make_moonwalker_task_from_map(
             "description": "point robot on a user-defined Moonwalker height field",
             "map": map_config.to_dict(),
         },
+        map_config=map_config,
     )
 
 

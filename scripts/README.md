@@ -29,7 +29,7 @@ uv run python scripts/build_notebooks.py
 ```
 
 It writes `notebooks/001_moonwalker_construct.ipynb`,
-`notebooks/002_moonwalker_3d_path_test.ipynb`, `notebooks/01_moonwalker.ipynb`,
+`notebooks/002_moonwalker_3d_path_test.ipynb`, `notebooks/01_moonwalker_cost.ipynb`,
 `02_se2_piano.ipynb`, `03_point_maze.ipynb`, and `04_mbm_panda.ipynb` with their
 outputs. Cached runs are reused through `RunStore`; remove `results/runs/` to
 force recomputation.
