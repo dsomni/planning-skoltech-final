@@ -206,3 +206,114 @@ could return the prefix it had reduced so far and drop the goal. This surfaced
 as a rare solved-but-invalid AORRTC path on the hard piano map. Phase 1 now
 appends the untouched suffix whenever the budget is exhausted, and a regression
 test checks that the first and last path states are preserved.
+
+
+## 2026-12-14 — Two piano maps with competing door and bypass routes
+
+The single-route `easy`/`medium`/`hard` piano maps could not separate the
+unit-weight objective from the rotation-weighted objective: every path had to
+use the same sequence of narrow passages. They were replaced by two maps:
+
+* `gate` — one partial wall with a narrow central door and a longer bypass
+  around either wall end;
+* `slalom` — two offset partial walls with narrow doors and an open bypass.
+
+The door is narrower than the rectangle's long side, so the short route
+requires rotation, while the bypass can stay horizontal. The piano cost
+notebook now uses `rotation_weight=6`, making the unit-weight optimum prefer
+the door and the true weighted optimum prefer the bypass. The old piano maps and
+result directories were removed.
+
+
+## 2026-12-15 — Single piano map and piano-only OMPL resolution
+
+The piano experiment now keeps only the `slalom` map: it has the larger
+separation between the unit-optimal door route and the rotation-weighted bypass.
+The `gate` map, its frozen result directory, and the corresponding notebook
+sections were removed.
+
+`AORRTC-r` is left unchanged. Its stored cost is `c_hat` but complete paths are
+still scored with the true objective, so it is the published accounting variant
+rather than a clean unit-metric baseline; the notebook notes no longer claim it
+should remain on the door route.
+
+The stock OMPL `AORRTC-i` reference is passed `validity_resolution=1e-3` only in
+the piano notebook. At the adapter default `1e-4`, the Python collision checker
+consumes the 10 s budget before OMPL can sample the narrow door, so the
+path-length reference returned the bypass. The piano notebook was rerun at the
+full 10 s protocol with the single retained map.
+
+
+## 2026-12-15 — Single Panda end-effector task
+
+The Panda experiment now runs only `table_pick` at query index 2 with the
+`end_effector` objective. This is the task among the seven that shows the
+path-length versus end-effector separation: the stock path-length reference
+takes the shorter joint path but pays a higher integrated end-effector cost,
+while the end-effector-aware variant trades joint distance for lower twist cost.
+
+The other six scenes and the `joint_weighted` setting were removed from the
+notebook, and the cost-setting name was removed from the result names: results
+now live under `results/frozen/panda_cost_table_pick/`, with the edge-cost
+diagnostic at `panda_cost_table_pick_cost_functions.png`. The old Panda result
+directories, cached runs, and setting-specific artifacts were removed, and the
+single-task notebook was rerun at the full 10 s protocol.
+
+
+## 2026-12-15 — Panda 12 s budget, AORRTC-only comparison, and single-event stars
+
+The Panda `table_pick` end-effector experiment now runs for 12 s and includes
+only the four AORRTC variants. Both RRT-Connect-i and RRT-Connect were removed
+from this notebook; they remain available in the other experiments.
+
+`AORRTC-i` is a final-only OMPL reference, and OMPL's internal simplification
+can overrun the wall-clock budget on Panda. To keep the reference visible, the
+cost-time helper now paints a single-event star at the budget line with the
+reference's median final value when its recorded event falls outside the plot
+horizon. The Panda notebook was rerun at 12 s with the four AORRTC setups.
+
+
+## 2026-12-15 — Map legend and construction-notebook cleanup
+
+The Moonwalker 2-D map legend now includes the gray obstacle circle. The
+generic 2-D path rendering reserves less bottom margin for its legend, which
+closes the vertical gap in the piano path figures. The Moonwalker construction
+notebook now generates, previews, and saves the three maps sequentially in one
+pass, matching the piano construction flow. Only plotting artifacts and the
+construction notebook were refreshed; the cost experiments were not rerun.
+
+
+## 2026-12-15 — Panda table-pick path videos from stored runs
+
+The provided MuJoCo path-video implementation was adapted into
+`planbench.viz.panda_video` and restricted to the Panda `table_pick` task. The
+notebook now calls `plot_panda_path_results` inside its experiment wrapper. The
+helper selects the best stored run per setup and renders its saved solution
+events, so it never replays a planner. It writes
+`results/frozen/panda_cost_table_pick/paths/<setup>.mp4`.
+
+The adaptation also handles repository-specific details: the Panda visual
+meshes are resolved from the packaged Franka mesh bundle, the renderer imports
+MuJoCo lazily, the text renderer falls back to available system fonts, and the
+video writer selects an H.264 encoder that the installed ffmpeg actually
+provides. The Panda runs were reused from the RunStore; no experiment was rerun.
+
+
+## 2026-12-15 — Remove RRT-Connect-i from the notebook experiments
+
+`RRT-Connect-i` was removed from the Moonwalker and piano notebook setups (the
+Panda notebook already ran only the four AORRTC variants). Its frozen quality
+rows, curves, path artifacts, and cached runs were removed as well. The
+notebooks were regenerated from cached runs, so the remaining planner results
+were not re-executed. `RRT-Connect-i` remains available in the OMPL adapter and
+its API tests, but it is no longer part of any notebook experiment.
+
+
+## 2026-12-15 — Mountain map blocks the direct diagonal
+
+The `mountain` map in the Moonwalker construction notebook now includes the
+small central obstacle `(5.0, 5.0, 0.2)`. The previous two-hill map left the
+start-goal diagonal collision-free, which triggered OMPL AORRTC's
+zero-length-path degeneration and removed `AORRTC-i` from the mountain results.
+The construction notebook was rebuilt to save the updated map; the Moonwalker
+cost experiment was left un-rerun.

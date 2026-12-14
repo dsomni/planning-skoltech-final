@@ -7,6 +7,7 @@ from planbench.viz.moonwalker import (
     plot_moonwalker_3d,
     plot_moonwalker_map,
 )
+from planbench.viz.panda_video import plot_panda_path_results
 from planbench.viz.planar import animate_path, plot_cost_history, plot_task
 from planbench.viz.report import (
     ExperimentLike,
@@ -29,6 +30,7 @@ __all__ = [
     "plot_mbm_task",
     "plot_moonwalker_3d",
     "plot_moonwalker_map",
+    "plot_panda_path_results",
     "plot_path_results",
     "plot_solve_rate",
     "plot_task",

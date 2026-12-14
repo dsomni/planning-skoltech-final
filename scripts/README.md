@@ -17,7 +17,7 @@ uv run python scripts/fetch_mbm.py --force  # re-download and re-extract
 - Destination: `data/mbm/panda/` (git-ignored); the script also writes
   `data/mbm/PROVENANCE.md`.
 - The archive contains the seven MotionBenchMaker Panda scenes as MoveIt
-  scene/request YAML files. All seven are used by `03_panda_cost`.
+  scene/request YAML files. `03_panda_cost` uses `table_pick` at query index 2.
 
 ## `build_notebooks.py`
 
