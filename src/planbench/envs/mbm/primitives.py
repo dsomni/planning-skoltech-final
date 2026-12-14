@@ -1,9 +1,10 @@
-"""Primitive geometry and scene/request loading for the MotionBenchMaker smoke test.
+"""Primitive geometry and scene/request loading for the Panda benchmark.
 
-The `table_pick` scene describes its obstacles as boxes, cylinders, and spheres
-with a pose each. For a sphere-collision robot the exact collision test is
-therefore a point-to-primitive signed distance, which we implement analytically.
-Meshes are rejected explicitly: the smoke test uses primitive-only scenes.
+The MotionBenchMaker scenes describe their obstacles as boxes, cylinders, and
+spheres with a pose each. For a sphere-collision robot the exact collision test
+is therefore a point-to-primitive signed distance, which we implement
+analytically. Meshes are rejected explicitly: the Panda backend uses only the
+primitive obstacle scenes.
 """
 
 from __future__ import annotations
@@ -73,7 +74,7 @@ def load_scene(path: str | Path) -> list[Primitive]:
         for shape, pose in zip(shapes, poses, strict=True):
             kind = shape["type"]
             if kind == "mesh":
-                raise ValueError(f"{path}: mesh obstacles are not supported by the smoke test")
+                raise ValueError(f"{path}: mesh obstacles are not supported by the Panda backend")
             position = np.asarray(pose["position"], dtype=float)
             # MoveIt quaternions are [x, y, z, w].
             rotation = Rotation.from_quat(np.asarray(pose["orientation"], dtype=float)).as_matrix()

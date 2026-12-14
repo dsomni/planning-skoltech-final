@@ -100,6 +100,39 @@ class PandaModel:
                 queue.append(joint.child)
         return poses
 
+    def jacobian(self, q: NDArray[np.float64], link: str = "panda_link8") -> NDArray[np.float64]:
+        """Geometric Jacobian of ``link`` in world coordinates, shape ``(6, dim)``.
+
+        Rows 0-2 map joint rates to the world linear velocity of the link origin
+        and rows 3-5 to its angular velocity. For a revolute joint the linear
+        column is ``axis x (p_link - p_joint)`` and the angular column is
+        ``axis``; prismatic joints contribute only a linear column along their
+        axis. All transforms use the same forward-kinematics convention as
+        :meth:`forward_kinematics`.
+        """
+        poses = self.forward_kinematics(q)
+        if link not in poses:
+            raise ValueError(f"unknown link {link!r}")
+        endpoint = poses[link][:3, 3]
+        joints = {joint.name: joint for joint in self.joints}
+        result = np.zeros((6, self.dim), dtype=float)
+        for column, name in enumerate(self.joint_names):
+            joint = joints[name]
+            parent = poses[joint.parent]
+            # Joint frame in the world: parent pose times the fixed URDF origin.
+            joint_pose = parent @ joint.origin
+            axis = parent[:3, :3] @ joint.origin[:3, :3] @ joint.axis
+            norm = float(np.linalg.norm(axis))
+            if norm <= 0.0:
+                continue
+            axis = axis / norm
+            if joint.kind in {"revolute", "continuous"}:
+                result[:3, column] = np.cross(axis, endpoint - joint_pose[:3, 3])
+                result[3:, column] = axis
+            elif joint.kind == "prismatic":
+                result[:3, column] = axis
+        return result
+
     def spheres(self, q: NDArray[np.float64]) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """World-frame sphere centres and radii for configuration ``q``."""
         poses = self.forward_kinematics(q)

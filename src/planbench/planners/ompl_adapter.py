@@ -148,6 +148,18 @@ class OMPLPlanner(Planner):
             path = setup.getSolutionPath()
             states = path.getStates()
             array = np.asarray([self._to_array(state) for state in states], dtype=float)
+            # OMPL's RRTConnect reports an approximate solution on timeout:
+            # the start-tree path to the state closest to the goal, which is
+            # not a complete path. Only emit when the returned polyline really
+            # reaches the task query; an approximate prefix would fail the
+            # independent validator and must not be counted as a solution.
+            space = self.task.space
+            if (
+                len(array) == 0
+                or space.distance(array[0], self.task.start) > 1e-6
+                or space.distance(array[-1], self.task.goal) > 1e-6
+            ):
+                return "timeout"
             self._emit(array)
             return "solved" if self.planner == "rrtconnect" else "timeout"
         return "timeout"

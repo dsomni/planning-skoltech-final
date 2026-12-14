@@ -67,6 +67,11 @@ def simplify_path(
     i = 0
     n = len(path)
     while i < n - 1:
+        if exhausted():
+            # A partial shortcut must still reach the original endpoint; append
+            # the untouched suffix instead of returning a truncated prefix.
+            reduced.extend(path[i + 1 :])
+            break
         best = i + 1
         for j in range(n - 1, i + 1, -1):
             old = float(sum(objective.edge_cost(path[k], path[k + 1]) for k in range(i, j)))
@@ -78,10 +83,6 @@ def simplify_path(
                 break
         reduced.append(path[best])
         i = best
-        if exhausted():
-            # Stop reducing, but keep the rest of the path up to the goal.
-            reduced.extend(path[i + 1 :])
-            break
     path = as_path(np.asarray(reduced))
 
     # Simplifier phase 2: randomised shortcuts with a fixed iteration cap so

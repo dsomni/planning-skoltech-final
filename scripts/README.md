@@ -4,7 +4,7 @@ Standalone utilities, run from the repository root.
 
 ## `fetch_mbm.py`
 
-Downloads the MotionBenchMaker Panda data used by the 7-DoF smoke test:
+Downloads the MotionBenchMaker Panda data used by the Panda task:
 
 ```bash
 uv run python scripts/fetch_mbm.py          # idempotent; verifies SHA-256
@@ -16,23 +16,25 @@ uv run python scripts/fetch_mbm.py --force  # re-download and re-extract
   `resources/panda/panda_spherized.urdf` (18 KB).
 - Destination: `data/mbm/panda/` (git-ignored); the script also writes
   `data/mbm/PROVENANCE.md`.
-- The archive contains the 7 MotionBenchMaker scenes as MoveIt
-  scene/request YAML files. `box` is used for the smoke test.
+- The archive contains the seven MotionBenchMaker Panda scenes as MoveIt
+  scene/request YAML files. All seven are used by `03_panda_cost`.
 
 ## `build_notebooks.py`
 
-Generates the six notebooks from source strings and executes them with the
+Generates the five notebooks from source strings and executes them with the
 `planbench` Jupyter kernel:
 
 ```bash
 uv run python scripts/build_notebooks.py
 ```
 
-It writes `notebooks/001_moonwalker_construct.ipynb`,
-`notebooks/002_moonwalker_3d_path_test.ipynb`, `notebooks/01_moonwalker_cost.ipynb`,
-`02_se2_piano.ipynb`, `03_point_maze.ipynb`, and `04_mbm_panda.ipynb` with their
-outputs. Cached runs are reused through `RunStore`; remove `results/runs/` to
-force recomputation.
+It writes `001_moonwalker_construct.ipynb`, `01_moonwalker_cost.ipynb`,
+`002_piano_construct.ipynb`, `02_piano_cost.ipynb`, and
+`03_panda_cost.ipynb` with their outputs. Pass notebook names to rebuild only
+some of them. Cached runs are reused through `RunStore`; remove `results/runs/`
+to force recomputation. `PLANBENCH_NOTEBOOK_BUDGET` sets a smaller execution
+budget for development runs while leaving the written source at the 10 s
+protocol.
 
 Keep this script as the single source of truth for notebook content: editing a
 generated notebook directly is fine for exploration, but changes should be

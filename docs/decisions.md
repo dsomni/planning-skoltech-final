@@ -138,3 +138,71 @@ the same planner class distinct. `planbench.viz.report` provides
 object and a `RunStore`; path rendering still comes from the task interface.
 The Moonwalker notebook is now only the task wrapper plus its setup and label
 choices.
+
+
+## 2026-12-14 — Three environments and cost-focused notebooks
+
+PointMaze was removed with its Gymnasium renderer, optional `gym` extra, tests,
+and notebook. The remaining environments are Moonwalker, editable SE(2) piano
+maps, and the MotionBenchMaker Panda backend. The old smoke-test notebooks
+(`02_se2_piano`, `03_point_maze`, `04_mbm_panda`) were replaced by the cost
+notebooks `02_piano_cost` and `03_panda_cost`, plus the map-construction
+notebook `002_piano_construct`. Map-bundle path handling is shared through
+`planbench.envs.map_io`; `data/piano/` is tracked like `data/moonwalker/`.
+
+
+## 2026-12-14 — Panda baseline and rotation-aware objectives
+
+The MotionBenchMaker cylinder convention is `[length, radius]`, matching the
+published Panda baseline; all seven scenes are valid at query index 1. The
+default `make_mbm_task` remains the original unweighted joint-space path length.
+Experimental objectives are selected with `true_cost` and `estimator`:
+`joint_weighted` weights the three wrist joints more and uses the original
+path length as its admissible estimator; `end_effector` integrates the
+end-effector twist along the joint straight edge and uses the endpoint pose
+chord as its admissible estimator.
+
+AORRTC's cost-coordinate heuristics now call `Objective.heuristic` instead of
+raw configuration distance. The default objective's heuristic equals that
+distance, so existing runs are unchanged; weighted and end-effector objectives
+provide the matching admissible cost-to-go bound.
+
+
+## 2026-12-14 — Piano maps with narrow, alternating passages
+
+The piano maps are now built from full-span horizontal and vertical walls with
+narrow gaps (0.85-1.0 m). Since the gaps are narrower than the rectangle's
+1.2 m long side, the rectangle must align and rotate at each passage: two
+rotations in `easy`, three in `medium`, and four in `hard`. The objective
+charges rotation weight 2 while the cheap estimator remains the unit-weight
+metric, so the extra rotation cost is visible without making the estimator
+inadmissible.
+
+
+## 2026-12-14 — OMPL approximate prefixes are not solutions
+
+OMPL's `RRTConnect` can return `APPROXIMATE_SOLUTION` on timeout as the
+start-tree prefix to the state closest to the goal. That prefix does not reach
+the query. The OMPL adapter now emits a path only when its first and last states
+match the task start and goal; otherwise it reports a timeout. This keeps
+stock-OMPL reference runs from being counted as solved-but-invalid on the
+narrow piano maps.
+
+
+## 2026-12-14 — Panda development query index
+
+The seven-scene cost notebook uses query index 2 in every MotionBenchMaker
+environment. Index 1 in `table_pick` has a collision-free direct joint-space
+path and triggers OMPL AORRTC's zero-length simplification degeneration;
+`table_under_pick` index 1 also made the stock OMPL reference overrun its time
+limit. At index 2 all seven starts/goals are valid and each direct joint-space
+path is blocked by an obstacle.
+
+
+## 2026-12-14 — Shortcutting must preserve the endpoint
+
+When the planning budget expired during greedy vertex reduction, the simplifier
+could return the prefix it had reduced so far and drop the goal. This surfaced
+as a rare solved-but-invalid AORRTC path on the hard piano map. Phase 1 now
+appends the untouched suffix whenever the budget is exhausted, and a regression
+test checks that the first and last path states are preserved.

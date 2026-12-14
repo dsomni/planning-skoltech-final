@@ -1,10 +1,9 @@
-"""Download the MotionBenchMaker Panda data used by the smoke test.
+"""Download the MotionBenchMaker Panda data used by the Panda task.
 
 The data is taken from the VAMP repository at a pinned commit. VAMP ships the
 MotionBenchMaker problem archive as ROS moveit scene/request YAML files plus a
 spherized Panda URDF (sphere collision geometry). We only need those files: the
-obstacles in the `table_pick` scene are primitives, so no mesh assets are
-required.
+scenes use primitive obstacles, so no mesh assets are required.
 
 Usage:
     uv run python scripts/fetch_mbm.py [--force]

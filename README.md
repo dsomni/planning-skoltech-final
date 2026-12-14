@@ -5,14 +5,14 @@ Course project for **Planning Algorithms (Skoltech, Fall 2026)**.
 We reproduce the AORRTC baseline, port it to Python, and study modifications of
 the algorithm (cost model, bound policy, neighbour metric, space geometry) on
 small, fully controllable tasks. The long-term goal is a fair, reproducible
-comparison of AORRTC variants with RRT-Connect and RRT\* baselines, with an
-optional MotionBenchMaker (Panda) smoke test.
+comparison of AORRTC variants with RRT-Connect and RRT\* baselines, including a
+MotionBenchMaker Panda backend.
 
-**Status:** Phases 0–3 are implemented: four tasks, Python RRT-Connect and
-AORRTC, the terrain-cost patch, an OMPL oracle, four executed experiment
-notebooks, a Moonwalker map-construction notebook, and a small 3-D path-projection
-test notebook. Phase 4 (bound-relaxation,
-neighbour-metric and clearance sweeps) is next; the seams are already in place.
+**Status:** Phases 0–3 are implemented: three environments (Moonwalker, SE(2)
+piano, Panda), Python RRT-Connect and AORRTC, the terrain-cost patch, an OMPL
+oracle, three executed cost notebooks, and two map-construction notebooks.
+Phase 4 (bound-relaxation, neighbour-metric and clearance sweeps) is next; the
+seams are already in place.
 
 ---
 
@@ -41,10 +41,9 @@ The optional extras are:
 | Extra | Pulls in | Needed for |
 |---|---|---|
 | `ompl` | `ompl` Python bindings | OMPL oracle and stock AORRTC-i/RRT-Connect-i references |
-| `gym` | `gymnasium-robotics`, `mujoco` | PointMaze task and its Gymnasium renderer |
-| `viz3d` | `plotly` | interactive 3-D MBM scene and Moonwalker map/path views |
+| `viz3d` | `plotly` | interactive 3-D Panda scene and Moonwalker map/path views |
 
-### MotionBenchMaker smoke-test data
+### MotionBenchMaker Panda data
 
 ```bash
 uv run python scripts/fetch_mbm.py
@@ -73,7 +72,7 @@ The generated notebooks declare this kernel. You can also let
 uv run pytest                                  # all tests incl. optional markers
 uv run pytest -m "not slow and not ompl and not mbm"   # fast core tests
 uv run pytest -m ompl                          # OMPL parity tests
-uv run pytest -m mbm                           # MotionBenchMaker smoke test
+uv run pytest -m mbm                           # MotionBenchMaker Panda tests
 uv run ruff check .                            # lint
 uv run ruff format --check .                   # formatting
 uv run ty check src                            # type check
@@ -112,10 +111,27 @@ planner/environment file invalidates it through the source hash. The returned
 `Experiment` carries generic `objective_cost`/`space_length` columns and can be
 passed directly to the reusable report helpers in `planbench.viz`.
 
+The editable maps and the cost-setting factories follow the same task
+interface:
+
+```python
+from planbench.envs import load_se2_map, make_se2_task_from_map
+from planbench.envs.mbm import make_mbm_task
+
+piano = make_se2_task_from_map(load_se2_map("hard"), rotation_weight=2.0)
+panda = make_mbm_task(
+    "box", 1, true_cost="joint_weighted", estimator="path_length", rotation_weight=2.0
+)
+```
+
+The Panda default (`make_mbm_task("box", 1)`) remains the original unweighted
+joint-space path length.
+
 Each run records both cost-estimator counters: `edge_cost_calls` (exact `c`
 evaluations, including path costs and simplification) and `edge_bound_calls`
 (cheap `c_hat` evaluations, including every candidate inside vectorised
-nearest-neighbour filters), plus `integral_evals` for the terrain objective.
+nearest-neighbour filters), plus `integral_evals` for the integrated terrain and
+end-effector objectives.
 
 ### Build or re-run the notebooks
 
@@ -123,16 +139,19 @@ nearest-neighbour filters), plus `integral_evals` for the terrain objective.
 uv run python scripts/build_notebooks.py
 ```
 
-This regenerates all six notebooks from `scripts/build_notebooks.py`, executes
+This regenerates all five notebooks from `scripts/build_notebooks.py`, executes
 them with the `planbench` kernel (using cached runs where possible), and writes
-the executed notebooks back to `notebooks/`. To force a full rerun, remove
-`results/runs/` first. Curated figures and GIFs land in `results/frozen/`.
+the executed notebooks back to `notebooks/`. Pass notebook names to rebuild only
+selected notebooks, and set `PLANBENCH_NOTEBOOK_BUDGET` for a smaller development
+execution budget while the written source keeps 10 s. To force a full rerun,
+remove `results/runs/` first. Curated figures and GIFs land in
+`results/frozen/`.
 
 You can also execute one notebook manually:
 
 ```bash
 uv run jupyter nbconvert --to notebook --execute --inplace \
-  --ExecutePreprocessor.kernel_name=planbench notebooks/03_point_maze.ipynb
+  --ExecutePreprocessor.kernel_name=planbench notebooks/03_panda_cost.ipynb
 ```
 
 ### Reproducibility and results
@@ -145,9 +164,10 @@ uv run jupyter nbconvert --to notebook --execute --inplace \
 - `results/runs/` and `results/index.parquet` are git-ignored; curated figures
   and the one-page summary in [`results/frozen/`](results/frozen/README.md) are
   tracked.
-- Moonwalker map bundles live under `data/moonwalker/<name>/` (`map.json`, `2d.png`, `3d.html`) and are tracked
-  by git; the rest of `data/` remains ignored. The constructor notebook shows
-  the schema and round trip.
+- Moonwalker and piano map bundles live under `data/moonwalker/<name>/`
+  (`map.json`, `2d.png`, `3d.html`) and `data/piano/<name>/` (`map.json`, `2d.png`)
+  and are tracked by git; the rest of `data/` remains ignored. The constructor
+  notebooks show the schemas and round trips.
 
 ---
 
@@ -159,9 +179,9 @@ src/planbench/
   envs/        benchmark tasks
   planners/    Python planners and OMPL adapter
   eval/        run store, harness, metrics, statistics
-  viz/         2-D/3-D plots, animations, Gymnasium renderer
+  viz/         2-D/3-D plots, animations, report helpers
 scripts/       data fetch and notebook builder
-notebooks/     experiment, map-construction, and 3-D path-test notebooks
+notebooks/     cost experiments and map-construction notebooks
 tests/         analytic, planner, store and parity tests
 docs/          experiment protocol, decisions
 results/       generated runs (ignored) and frozen figures/summary
@@ -175,7 +195,7 @@ experiments/   reserved for Phase-4 YAML experiment configs
 | Module | Contents |
 |---|---|
 | `space.py` | `Space` (dim, sample, distance, interpolate, validity, clearance), `EuclideanSpace`, `State` type alias |
-| `objective.py` | `Objective`, `PathLengthObjective`, `TerrainObjective` (surface length + planar bound, Gauss–Legendre quadrature) |
+| `objective.py` | `Objective`, `PathLengthObjective`, `WeightedPathLengthObjective`, `TerrainObjective` (surface length + planar bound, Gauss–Legendre quadrature); `heuristic()` is the admissible cost-to-go lower bound used by the cost-bounded search |
 | `task.py` | `Task`: space + objective + one start/goal query; JSON-serialisable `config()`; generic `plot_path`/`animate_path`/`plot_path_3d` rendering interface |
 | `planner.py` | `Planner` ABC, `Budget`, `BudgetTracker`, `Capabilities`, `SolutionEvent`, `RunResult`, `RunStats` |
 | `tree.py` | `Tree`: states, costs-to-come, parent pointers, nearest and cost-augmented nearest |
@@ -188,9 +208,9 @@ experiments/   reserved for Phase-4 YAML experiment configs
 | Module | Task |
 |---|---|
 | `moonwalker.py` | 2-D point robot on one or more rotated anisotropic Gaussian hills; legacy proposal benchmark plus editable `MoonwalkerMap`/JSON maps; terrain or path-length objective; `MoonwalkerTask` supplies the environment-specific path renderers |
-| `se2_piano.py` | `1.2 × 0.6` rectangle in an L-shaped corridor; wrapped angle, r-weighted SE(2) metric |
-| `maze.py` | `PointMaze_UMaze-v3` fixed seed; walls extracted from Gymnasium, dynamics ignored |
-| `mbm/` | Panda 7-DoF MotionBenchMaker backend: URDF parser/FK, primitive scene loader, analytic sphere-vs-primitive collision, task factory |
+| `se2_piano.py` | Rigid rectangle in an editable SE(2) arena (`easy`, `medium`, `hard` maps); wrapped angle, r-weighted metric, `rotation_weight` objective with unit-weight estimator |
+| `mbm/` | Panda 7-DoF MotionBenchMaker backend: URDF parser/FK/Jacobian, primitive scene loader, analytic sphere-vs-primitive collision, task factory, weighted-joint and end-effector objectives |
+| `map_io.py` | shared map-bundle path resolution and JSON save/load for editable environments |
 
 ### `planners/`
 
@@ -220,7 +240,6 @@ experiments/   reserved for Phase-4 YAML experiment configs
 | `legend.py` | shared multi-column legends below axes |
 | `anytime.py` | median + IQR cost-vs-time curves, solve-rate bars |
 | `scene3d.py` | plotly 3-D Panda scene, obstacles, robot spheres, path |
-| `gym_render.py` | GIF through Gymnasium's own MuJoCo renderer (PointMaze) |
 | `report.py` | reusable result tables, cost-time curves, path artifacts, and accounting bars |
 
 ### Other directories
@@ -228,7 +247,7 @@ experiments/   reserved for Phase-4 YAML experiment configs
 | Path | Purpose |
 |---|---|
 | [`scripts/`](scripts/README.md) | `fetch_mbm.py`, `build_notebooks.py` |
-| [`notebooks/`](notebooks/README.md) | moonwalker, SE(2), maze, MBM experiments plus the Moonwalker map constructor |
+| [`notebooks/`](notebooks/README.md) | Moonwalker, SE(2) piano, and Panda cost experiments plus their map constructors |
 | `tests/` | geometry/cost/wrapping, planner invariants, store, MBM, OMPL parity |
 | `docs/` | [protocol](docs/experiment-protocol.md), [decisions](docs/decisions.md) |
 | `materials/` | paper/proposals; see [`materials/reference_implementations/README.md`](materials/reference_implementations/README.md) for provenance |
@@ -252,7 +271,7 @@ OMPL with no source changes). The patch is implemented in
 | store `G = G(parent) + c`, not `c_hat` (line 29) | `AORRTC._step_cost(..., cost_mode="exact")` used by `_extend_bounded` and parent resampling |
 | accept only if the exact accumulated cost is below the active budget | `_extend_bounded`: `g_new >= budget -> TRAPPED`, with `budget` from the sampled target or the remaining global budget |
 | use `c_hat` only as an admissible filter (line 46) | `Tree.nearest_augmented` with `Objective.edge_cost_bound_many` |
-| truncated step: remaining global budget `cmax - h_hat(x_new)` | `_extend_bounded`: `budget_cap = cmax - distance(other_root, x_new)` |
+| truncated step: remaining global budget `cmax - h_hat(x_new)` | `_extend_bounded`: `budget_cap = cmax - objective.heuristic(other_root, x_new)` |
 | connecting tree: residual budget `cmax - G_a(x)` | `_connect_bounded(..., remaining=cmax - g_new)` |
 | join only if `G_a(x) + G_b(x) < cmax` | `_bidirectional_search` checks the exact `objective.path_cost(path)` |
 | simplify, keep the cheaper valid path, strict improvement | `_solve` simplifies each candidate and emits only strict improvements |
@@ -285,7 +304,7 @@ planner:
 |---|---|
 | bound relaxation | `AORRTC(bound_policy=...)` (`StrictBound`, `FixedRelaxation`, `StagnationRelaxation`) |
 | neighbour ranking | `NeighborMetric(p, alpha)` |
-| cost model (terrain, clearance) | `Objective` |
+| cost model (terrain, clearance, weighted joint, end-effector twist) | `Objective` (including its admissible `heuristic`) |
 | geometry (SE(2), joint space) | `Space` |
 
 Default settings must reproduce the ported baseline; this is checked by a
@@ -300,15 +319,13 @@ validation).
 | Notebook | Task | Planners / extras |
 |---|---|---|
 | [`notebooks/001_moonwalker_construct.ipynb`](notebooks/001_moonwalker_construct.ipynb) | Editable Moonwalker maps | Heatmap, Plotly 3-D view, map-bundle save/load |
-| [`notebooks/002_moonwalker_3d_path_test.ipynb`](notebooks/002_moonwalker_3d_path_test.ipynb) | 3-D path projection check | Surface-following Plotly path |
 | [`notebooks/01_moonwalker_cost.ipynb`](notebooks/01_moonwalker_cost.ipynb) | Three saved Moonwalker maps | AORRTC-i/r/rs/*, RRT-Connect-i/RRT-Connect, generic result helpers, curves, count bars, environment-rendered paths/GIFs/3-D |
-| [`notebooks/02_se2_piano.ipynb`](notebooks/02_se2_piano.ipynb) | SE(2) L-corridor | RRT-Connect, AORRTC |
-| [`notebooks/03_point_maze.ipynb`](notebooks/03_point_maze.ipynb) | PointMaze fixed seed | RRT-Connect, AORRTC, Gymnasium renderer |
-| [`notebooks/04_mbm_panda.ipynb`](notebooks/04_mbm_panda.ipynb) | MotionBenchMaker Panda smoke test | RRT-Connect, AORRTC, plotly |
+| [`notebooks/002_piano_construct.ipynb`](notebooks/002_piano_construct.ipynb) | Three editable SE(2) piano maps | Map previews, map-bundle save/load |
+| [`notebooks/02_piano_cost.ipynb`](notebooks/02_piano_cost.ipynb) | Saved piano maps, true rotation weight 2 and unit-weight estimator | AORRTC-i/r/rs/*, RRT-Connect-i/RRT-Connect, curves, paths |
+| [`notebooks/03_panda_cost.ipynb`](notebooks/03_panda_cost.ipynb) | Seven MotionBenchMaker Panda scenes, two rotation-weighted settings | AORRTC-i/r/rs/*, RRT-Connect-i/RRT-Connect, curves, integral-setting accounting |
 
 Curated figures and animations are in `results/frozen/`; see
 [`results/frozen/README.md`](results/frozen/README.md) for a one-page summary.
-The maze animation (`maze_gym_path.gif`) uses Gymnasium's own MuJoCo renderer.
 
 ---
 
@@ -319,7 +336,8 @@ The maze animation (`maze_gym_path.gif`) uses Gymnasium's own MuJoCo renderer.
 | `ModuleNotFoundError: planbench` after adding `src/planbench` | Rebuild the editable install: `uv sync --reinstall-package planbench`. |
 | OMPL AORRTC reports `Zero-length path` | OMPL 2.0.3 degenerates on an obstacle-free straight line; add a small obstacle for parity tasks. Oracle only. |
 | `table_pick` goals are invalid in the Panda backend | Caused by swapped cylinder dimensions (`[radius, length]` instead of MotionBenchMaker's `[length, radius]`). Fixed: 699 of 700 requests now have a collision-free start and goal. Runs on scenes with cylinders from before the fix need a rerun. |
-| `AdroitHand... reward functions were updated` warning | Harmless import-time warning from `gymnasium-robotics`; unrelated to planning. |
+| OMPL RRTConnect reports an approximate solution on timeout | OMPL returns the start-tree prefix closest to the goal; the adapter treats it as a timeout because it does not reach the query. |
+| OMPL AORRTC exceeds its wall-clock limit on some Panda queries | Its internal simplification calls the Python collision checker and can overrun; actual wall time is recorded, and the Python planners are the timed comparison. |
 | `vamp-planner` / PyBullet installation fails | Not used. VAMP needs CMake/Eigen; PyBullet has no cp313 wheel. |
 | Notebook uses the wrong kernel | Reinstall `planbench` kernel (see Setup) or use `scripts/build_notebooks.py`. |
 

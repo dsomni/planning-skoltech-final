@@ -1,7 +1,6 @@
 """Visualisation helpers."""
 
 from planbench.viz.anytime import plot_anytime, plot_solve_rate, plot_work_curves
-from planbench.viz.gym_render import render_pointmaze_gif
 from planbench.viz.legend import place_legend_below
 from planbench.viz.moonwalker import (
     animate_moonwalker_path,
@@ -34,6 +33,5 @@ __all__ = [
     "plot_solve_rate",
     "plot_task",
     "plot_work_curves",
-    "render_pointmaze_gif",
     "slugify",
 ]

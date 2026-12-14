@@ -45,6 +45,30 @@ def test_rrt_connect_avoids_obstacle() -> None:
     assert result.best_cost < 10.0
 
 
+def test_simplifier_keeps_the_endpoint_when_budget_runs_out() -> None:
+    class _ExhaustAfterOneCheck:
+        calls = 0
+
+        def exhausted(self) -> bool:
+            self.calls += 1
+            return self.calls > 1
+
+    task = make_moonwalker_task(flat=True, obstacles=((0.0, 0.0, 0.5),))
+    path = np.array(
+        [[-2.0, 0.0], [-1.0, 1.0], [0.0, 1.5], [1.0, 1.0], [2.0, 0.0]],
+        dtype=float,
+    )
+    simplified = simplify_path(
+        task.space,
+        task.objective,
+        path,
+        np.random.default_rng(0),
+        budget=_ExhaustAfterOneCheck(),
+    )
+    np.testing.assert_allclose(simplified[0], path[0])
+    np.testing.assert_allclose(simplified[-1], path[-1])
+
+
 def test_aorttc_improves_monotonically() -> None:
     task = make_moonwalker_task(flat=False)
     result = AORRTC(task, seed=0, range=0.5).solve(Budget(max_time=1.5))

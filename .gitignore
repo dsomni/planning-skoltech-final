@@ -225,6 +225,7 @@ __marimo__/
 # --- planbench ---
 data/*
 !data/moonwalker/
+!data/piano/
 !data/moonwalker/*.json
 results/runs/
 results/index.parquet
