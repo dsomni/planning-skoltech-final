@@ -118,4 +118,5 @@ checking is pure Python, so AORRTC performs few iterations in the budget.
 | `aorrtc_search.gif` | one AORRTC search on a 2-D map, step by step |
 | `panda_box.gif`, `maze.gif`, `moonwalker.gif`, `piano.gif` | paths of real runs, see `experiments/aorrtc_ablation/README.md` |
 | `ablation/` | ablation study on the Panda: all runs, summary and figure |
+| `moonwalker_comparison/` | six planners on the three Moonwalker maps with 20 seeds: all runs and two figures, see `experiments/aorrtc_ablation/3_moonwalker.ipynb` |
 | `mbm_box_scene.html` | interactive 3-D Panda scene and path |

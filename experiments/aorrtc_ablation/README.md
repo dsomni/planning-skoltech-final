@@ -1,18 +1,23 @@
-# AORRTC from scratch and ablation on the Panda
+# AORRTC from scratch, ablation on the Panda, and the moonwalker maps
 
-AORRTC (Algorithm 1 of the paper) written from scratch in Python, with a notebook
-that explains and checks every step, and a comparison of the full planner with
-versions where one ingredient is changed. The results and their limits are in
+AORRTC (Algorithm 1 of the paper) written from scratch in Python, in three notebooks:
+the first explains and checks every step, the second compares the full planner with
+versions where one ingredient is changed, and the third compares planners on the
+moonwalker maps, where the cost is the length on the surface. The results and their
+limits are in
 [progress/wasupol.md](../../progress/wasupol.md).
 
 ![AORRTC on a 2-D map](../../results/frozen/aorrtc_search.gif)
 
 | File | Content |
 |---|---|
-| `main.ipynb` | Start here: explanation, checks, experiment, results |
+| `1_understanding_aorrtc.ipynb` | Start here: AORRTC explained, built and checked step by step (Parts 0 to 5) |
+| `2_ablation.ipynb` | What each ingredient is worth on the Panda, and the configuration we choose |
+| `3_moonwalker.ipynb` | Dmitry's six planners on his three moonwalker maps, with 20 seeds. The planner of the first two notebooks joins when it can plan with the surface length |
 | `aorrtc.py` | The planner |
 | `checks.py` | Tests of every function |
-| `helpers.py`, `part6.py` | Plots, experiment runner, tables and figures of Part 6 |
+| `helpers.py`, `part6.py` | Plots, experiment runner, tables and figures. "Part 6" in the code comments is Notebook 2 |
+| `moonwalker_runs.py` | Runner, tables and figures of Notebook 3. The runs are stored in `results/runs/` (not in git; 5 to 10 minutes) |
 | `rotate3d.py`, `search_player.py` | Interactive pictures in the notebook |
 | `path_video.py`, `task_videos.py`, `panda_meshes/` | The scripts and meshes behind the animations below |
 | `cache/` | Saved runs. Changing `aorrtc.py` or `helpers.py` starts them again (about 20 minutes) |
@@ -25,7 +30,7 @@ uv run python scripts/fetch_mbm.py    # Panda problems
 uv run python -m ipykernel install --user --name planbench
 ```
 
-Then open `main.ipynb` with the kernel `planbench`.
+Then open a notebook with the kernel `planbench`.
 
 ## Animations
 

@@ -65,8 +65,19 @@ def length(space, path):
 
 # ------------------------------------------------------------------ plots
 def show_problem(task, path=None, ax=None, title=None):
-    fig = plot_task(task, path, ax=ax, title=title or task.name)
-    return fig.axes[0] if ax is None else ax
+    """The map with start, goal and an optional path. Returns the axes."""
+    if ax is None:
+        ax = plt.subplots(figsize=(6.5, 5.5))[1]
+    fig = ax.figure
+    engine, spacing = fig.get_layout_engine(), {k: getattr(fig.subplotpars, k) for k in ("left", "right", "bottom", "top", "wspace", "hspace")}
+    plot_task(task, path, ax=ax, title=title or task.name)
+    # plot_task puts one legend below the whole figure and makes room for it. Here every map keeps its own legend.
+    for legend in list(fig.legends):
+        legend.remove()
+    ax.legend(loc="lower left", fontsize=8, framealpha=0.8)
+    fig.subplots_adjust(**spacing)
+    fig.set_layout_engine(engine)
+    return ax
 
 
 def draw_tree(ax, tree, color, lw=0.8):

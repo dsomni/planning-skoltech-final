@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from planbench.core.path import simplify_path
 from planbench.core.planner import Budget
 from planbench.core.validate import validate_path
 from planbench.envs import make_moonwalker_task, make_se2_task
@@ -146,3 +147,19 @@ def test_aortc_params_dataclass_roundtrip() -> None:
 
     with pytest.raises(ValueError):
         AORRTCParams(cost_mode="not-a-mode")
+
+
+def test_simplify_path_keeps_the_goal_when_the_budget_ends() -> None:
+    # The budget is already used up, so vertex reduction stops after its first step.
+    # The rest of the path has to stay: a path without its end would look too cheap.
+    class UsedUp:
+        def exhausted(self) -> bool:
+            return True
+
+    task = make_moonwalker_task(flat=True, obstacles=((0.0, 0.0, 0.5),))
+    path = np.array([[-4.0, 0.0], [-2.0, 1.0], [0.0, 2.0], [2.0, 1.0], [4.0, 0.0]])
+    short = simplify_path(
+        task.space, task.objective, path, np.random.default_rng(0), budget=UsedUp()
+    )
+    validation = validate_path(task.space, task.objective, short, start=task.start, goal=task.goal)
+    assert validation.valid, validation.reason

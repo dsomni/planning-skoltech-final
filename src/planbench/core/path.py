@@ -79,6 +79,8 @@ def simplify_path(
         reduced.append(path[best])
         i = best
         if exhausted():
+            # Stop reducing, but keep the rest of the path up to the goal.
+            reduced.extend(path[i + 1 :])
             break
     path = as_path(np.asarray(reduced))
 
