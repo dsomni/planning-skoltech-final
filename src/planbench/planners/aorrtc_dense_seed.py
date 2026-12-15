@@ -1,11 +1,16 @@
 """Experimental path seeding for AORRTC; the original planner is unchanged."""
+
 from dataclasses import replace
+from itertools import pairwise
+from typing import cast
 
 import numpy as np
+from numpy.typing import NDArray
 
 from planbench.core.path import as_path
+from planbench.core.space import State
 from planbench.core.tree import Tree
-from planbench.planners.aorttc import AORRTC, TRAPPED, REACHED
+from planbench.planners.aorttc import AORRTC, REACHED, TRAPPED
 from planbench.planners.common import join_paths
 
 
@@ -27,7 +32,7 @@ class AORRTCDenseSeed(AORRTC):
         self.seed_counts = []
         self.seed_attempts = 0
 
-    def _dense_path(self, path):
+    def _dense_path(self, path: NDArray[np.float64]) -> NDArray[np.float64] | None:
         space = self.task.space
         path = as_path(path)
         if self.seed_spacing is None:
@@ -36,7 +41,8 @@ class AORRTCDenseSeed(AORRTC):
         if step <= 0:
             raise ValueError("range must be positive")
         dense = [path[0]]
-        for a, b in zip(path[:-1], path[1:]):
+        for a, b in pairwise(path):
+            a, b = cast(State, a), cast(State, b)
             if self._exhausted():
                 return None
             n = max(1, int(np.ceil(space.distance(a, b) / step)))
@@ -81,7 +87,9 @@ class AORRTCDenseSeed(AORRTC):
         if self.seed_mode == "bi":
             parts = (q[:-1], q[:0:-1])
         else:
-            distances = [task.space.distance(a, b) for a, b in zip(q[:-1], q[1:])]
+            distances = [
+                task.space.distance(cast(State, a), cast(State, b)) for a, b in pairwise(q)
+            ]
             arc = np.r_[0.0, np.cumsum(distances)]
             mid = int(np.clip(np.searchsorted(arc, arc[-1] / 2), 1, len(q) - 1))
             parts = (q[:mid], q[mid:][::-1])
@@ -105,19 +113,29 @@ class AORRTCDenseSeed(AORRTC):
                 break
             target, c_sample = sampled
             status, index_a, g_new = self._extend_bounded(
-                tree_a, target, c_sample=c_sample, cmax=cmax,
-                root=root_a, other_root=root_b, cost_bounded=cost_bounded,
+                tree_a,
+                target,
+                c_sample=c_sample,
+                cmax=cmax,
+                root=root_a,
+                other_root=root_b,
+                cost_bounded=cost_bounded,
             )
             if status != TRAPPED:
                 remaining = cmax - g_new
                 if remaining > 0.0:
                     status_b, index_b, _ = self._connect_bounded(
-                        tree_b, tree_a.state(index_a), remaining=remaining,
-                        cmax=cmax, root=root_b, cost_bounded=cost_bounded,
+                        tree_b,
+                        tree_a.state(index_a),
+                        remaining=remaining,
+                        cmax=cmax,
+                        root=root_b,
+                        cost_bounded=cost_bounded,
                     )
                     if status_b == REACHED:
-                        path = join_paths(tree_a.path_to_root(index_a),
-                                          tree_b.path_to_root(index_b), a_is_start)
+                        path = join_paths(
+                            tree_a.path_to_root(index_a), tree_b.path_to_root(index_b), a_is_start
+                        )
                         # Match the upstream search tolerance; the inherited _solve
                         # accepts only strict improvements of the incumbent.
                         if self.task.objective.path_cost(path) < cmax + 1e-9:
