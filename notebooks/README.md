@@ -17,6 +17,7 @@ environment visualisations. The bound study also provides a standalone PDF and p
 | `05_panda_ablation.ipynb` | Panda ablation of the shared AORRTC switches `sampler`, `resample`, `metric_alpha` and `simplify` on 15 problems, 10 seeds, 10 s per run | `viz3d` + MBM data |
 | `06_moonwalker_comparison.ipynb` | The six team planners and four shared-AORRTC configurations on `mountain`, `serpentine` and `labyrinth`, 20 seeds, 10 s per run | `ompl` + MBM data |
 | [07_bound_relaxation.ipynb](07_bound_relaxation.ipynb) | Seven AORRTC* bound policies on the same tasks as notebooks 01–03. See the [PDF](../report/relaxation_duvan/report.pdf) and [instructions](../experiments/README.md). | Saved tables for analysis, MBM data for geometry and trajectory plots |
+| `08_panda_pybullet_metric_slack.ipynb` | Saeed's separate PyBullet prototype (one box obstacle, self-collision checks): joint-weighted nearest neighbour and a 10% looser bound against RRT-Connect and a baseline, 20 seeds, 10 s per run. Written for Google Colab; it does not use `planbench` | `pybullet` (installed by the notebook) |
 
 ## Run
 

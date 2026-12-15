@@ -54,7 +54,8 @@ line-length = 100
 target-version = "py313"
 extend-include = ["*.ipynb"]
 # The AORRTC study keeps its own reference code and formatting (cache keys).
-extend-exclude = ["src/planbench/viz/aorrtc_ablation"]
+# The PyBullet notebook is a self-contained Colab notebook and keeps its own formatting.
+extend-exclude = ["src/planbench/viz/aorrtc_ablation", "notebooks/08_panda_pybullet_metric_slack.ipynb"]
 fix = true
 
 [tool.ruff.format]
