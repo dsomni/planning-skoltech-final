@@ -423,7 +423,8 @@ edge). `total` is the whole budget; `best` is the snapshot at the final best
 solution. `AORRTC-rs` reports zero cheap calls because its estimator *is* the
 exact cost, while `AORRTC*`'s many cheap calls are the vectorised filter. The
 intended comparison is therefore the number of expensive evaluations. In the
-tables the minimum value of each metric column is bold.
+tables the minimum value of each metric column is bold. The cost-accounting
+figures plot the whole-budget column.
 
 // ===========================================================================
 // 3. Moonwalker
@@ -551,9 +552,15 @@ column is bold). The full columns are in the CSV files.
 
 #counts-table(
   "figs/tables/moonwalker_mountain_total_counts.csv",
-  ("AORRTC-r", "AORRTC-rs", "AORRTC*"),
-  [Whole-budget work on `mountain`, mean over three seeds.  `AORRTC-r` shows the gap's signature: almost all calls are cheap $hat(c)$ calls and only a few hundred true cost calls are used, chiefly for complete-path scoring and simplification.  `AORRTC*` uses far fewer true calls and integral nodes than `AORRTC-rs`.  Source: `results/frozen/moonwalker_cost_mountain/total_counts.csv`.],
+  ("AORRTC-rs", "AORRTC*"),
+  [Whole-budget work on `mountain`, mean over three seeds.  `AORRTC*` uses far fewer true calls and integral nodes than `AORRTC-rs`.  Source: `results/frozen/moonwalker_cost_mountain/total_counts.csv`.],
 ) <cmountain>
+
+#figure(
+  image("figs/moonwalker_mountain_cost_accounting.png", width: 85%),
+  caption: [`mountain` cost-accounting work for `AORRTC-rs` and `AORRTC*` over the whole budget (mean ± sample std over three seeds). Source: `results/frozen/moonwalker_cost_mountain/cost_accounting.png`.],
+  placement: none,
+)
 
 
 #figure(
@@ -569,9 +576,7 @@ length 12.735. The shortest planar paths are `AORRTC-i` (12.735), `RRT-Connect`
 the lowest median surface cost (13.641). `AORRTC-rs` is almost tied (13.652) but
 spends 332,911 true edge calls and 21.3 million integral nodes over the budget;
 `AORRTC*` spends 54,523 and 3.49 million, about 6.1 times fewer expensive
-evaluations. The `AORRTC-r` work profile is the gap in numbers: 115 million
-cheap calls but only 375 true calls, because exact integration appears only
-when complete paths are scored or simplified.
+evaluations.
 
 === `serpentine`
 
@@ -594,9 +599,15 @@ when complete paths are scored or simplified.
 
 #counts-table(
   "figs/tables/moonwalker_serpentine_total_counts.csv",
-  ("AORRTC-r", "AORRTC-rs", "AORRTC*"),
+  ("AORRTC-rs", "AORRTC*"),
   [Whole-budget work on `serpentine`, mean over three seeds.  Source: `results/frozen/moonwalker_cost_serpentine/total_counts.csv`.],
 ) <cserpentine>
+
+#figure(
+  image("figs/moonwalker_serpentine_cost_accounting.png", width: 85%),
+  caption: [`serpentine` cost-accounting work for `AORRTC-rs` and `AORRTC*` over the whole budget (mean ± sample std over three seeds). Source: `results/frozen/moonwalker_cost_serpentine/cost_accounting.png`.],
+  placement: none,
+)
 
 
 #figure(
@@ -611,8 +622,8 @@ best event), while `AORRTC-r` is 15.815 and the path-length `AORRTC-i` is
 16.015. The planar lengths go in the opposite order: `AORRTC-i` 12.755,
 `AORRTC-r` 12.771, `RRT-Connect` 12.782 versus `AORRTC*` 13.870. The integrated
 cost is therefore not a monotone function of planar length. `AORRTC*` and
-`AORRTC-rs` are again close in objective cost (14.408 vs 14.534), but
-`AORRTC*` uses 35,649 true calls and 2.28 million integral nodes versus
+`AORRTC-rs` are again close in objective cost (14.408 vs 14.534); over the
+budget, `AORRTC*` uses 35,649 true calls and 2.28 million integral nodes versus
 147,073 and 9.41 million for `AORRTC-rs`.
 
 === `labyrinth`
@@ -636,9 +647,15 @@ cost is therefore not a monotone function of planar length. `AORRTC*` and
 
 #counts-table(
   "figs/tables/moonwalker_labyrinth_total_counts.csv",
-  ("AORRTC-r", "AORRTC-rs", "AORRTC*"),
+  ("AORRTC-rs", "AORRTC*"),
   [Whole-budget work on `labyrinth`, mean over three seeds.  Source: `results/frozen/moonwalker_cost_labyrinth/total_counts.csv`.],
 ) <clabyrinth>
+
+#figure(
+  image("figs/moonwalker_labyrinth_cost_accounting.png", width: 85%),
+  caption: [`labyrinth` cost-accounting work for `AORRTC-rs` and `AORRTC*` over the whole budget (mean ± sample std over three seeds). Source: `results/frozen/moonwalker_cost_labyrinth/cost_accounting.png`.],
+  placement: none,
+)
 
 
 #figure(
@@ -658,10 +675,11 @@ of seven hills.
 
 *Conclusion for Moonwalker.*
 - `AORRTC*` has the lowest median and best true surface cost on all three maps.
-- It uses far fewer exact edge/integral evaluations than `AORRTC-rs`.
-- `AORRTC-r` is consistently worse in true cost although it has many cheap calls
-  and very few true calls. This is the expected signature of charging $hat(c)$.
-  It also violates a.s.a.o., so its numbers are only an empirical baseline.
+- It uses far fewer exact edge/integral evaluations than `AORRTC-rs` over the
+  whole budget.
+- `AORRTC-r` is consistently worse in true cost. This is the expected signature
+  of charging $hat(c)$; it also violates a.s.a.o., so its numbers are only an
+  empirical baseline.
 - `AORRTC-i` and `RRT-Connect` take shorter planar paths but have higher surface
   cost.
 - These are three-seed pilot observations, not statistically resolved
@@ -973,9 +991,15 @@ The cost-over-time plots are `anytime_objective.png` and
 
 #counts-table(
   "figs/tables/panda_table_pick_total_counts.csv",
-  ("AORRTC-r", "AORRTC-rs", "AORRTC*"),
+  ("AORRTC-rs", "AORRTC*"),
   [Whole-budget work on Panda, mean over three seeds.  `AORRTC-i` is omitted because its OMPL internal calls are not instrumented and its single event is at the budget end; its three adapter-level true calls are the path queries, not a search-work measurement.  Source: `results/frozen/panda_cost_table_pick/total_counts.csv`.],
 ) <cpanda>
+
+#figure(
+  image("figs/panda_table_pick_cost_accounting.png", width: 85%),
+  caption: [`Panda` cost-accounting work for `AORRTC-rs` and `AORRTC*` over the whole budget (mean ± sample std over three seeds). Source: `results/frozen/panda_cost_table_pick/cost_accounting.png`.],
+  placement: none,
+)
 
 The Panda results separate joint-space length from end-effector cost. The
 path-length `AORRTC-i` reference has the shortest median joint path (4.078) but
@@ -992,12 +1016,10 @@ statistically resolved ranking.
 
 The work counts qualify the result. `AORRTC*` uses 1,102 true edge calls and
 16,011 integral nodes over the budget, compared with 3,004 and 48,069 for
-`AORRTC-rs`. The cheap filter makes 67,312 cheap calls. The published-accounting
-`AORRTC-r` again shows a different profile: 233 true calls but 380,226 cheap
-calls, because exact integration is not used in the search. The `AORRTC-i`
-OMPL reference shows only three adapter-level true calls and no instrumented
-cheap calls; its internal work is not measurable here, and it is not a fair
-work-count baseline.
+`AORRTC-rs`. The cheap filter makes 67,312 cheap calls. The `AORRTC-i` OMPL
+reference shows only three adapter-level true calls and no instrumented cheap
+calls; its internal work is not measurable here, and it is not a fair work-count
+baseline.
 
 *Conclusion for Panda.*
 - Minimising the joint path does not minimise the end-effector cost:
@@ -1005,7 +1027,8 @@ work-count baseline.
   among the four variants.
 - `AORRTC*` has the best median and best-event end-effector cost and chooses a
   longer joint path.
-- `AORRTC*` needs far fewer exact evaluations than `AORRTC-rs`.
+- `AORRTC*` needs far fewer exact evaluations than `AORRTC-rs` over the whole
+  budget.
 - `AORRTC-r` is close in practice (median 6.116 vs 6.087) but is not a
   theoretically valid a.s.a.o. variant: it stores $hat(c)$. Its result is an
   empirical baseline.

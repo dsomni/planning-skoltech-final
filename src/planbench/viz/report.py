@@ -175,15 +175,10 @@ def _plot_accounting_bars(
     if not labels:
         return
     indexed_total = experiment.total_counts.set_index("label")
-    indexed_best = experiment.best_counts.set_index("label")
     if experiment.budget.max_time is not None:
         total_setting = f"{experiment.budget.max_time:g} s total"
     else:
         total_setting = "whole budget"
-    settings = (
-        (total_setting, indexed_total),
-        ("up to final best", indexed_best),
-    )
     metrics = (
         ("cheap", "cheap c_hat calls"),
         ("true", "true c / integral calls"),
@@ -191,71 +186,71 @@ def _plot_accounting_bars(
     )
     palette = plt.rcParams["axes.prop_cycle"].by_key()["color"]
     colors = [palette[index % len(palette)] for index in range(len(labels))]
-    fig, axes = plt.subplots(2, 3, figsize=(11.5, 7.6))
-    for row_index, (setting, indexed) in enumerate(settings):
-        for column_index, (metric, metric_title) in enumerate(metrics):
-            ax = axes[row_index, column_index]
-            means = np.asarray(
-                [indexed.loc[label, f"{metric}_mean"] for label in labels],
-                dtype=float,
-            )
-            stds = np.asarray(
-                [indexed.loc[label, f"{metric}_std"] for label in labels],
-                dtype=float,
-            )
-            x = np.arange(len(labels))
-            positive = means > 0
-            ax.bar(
-                x[positive],
-                means[positive],
-                color=np.asarray(colors)[positive],
-                width=0.62,
-            )
-            lower = np.minimum(stds[positive], 0.9 * means[positive])
-            ax.errorbar(
-                x[positive],
-                means[positive],
-                yerr=[lower, stds[positive]],
-                fmt="none",
-                ecolor="black",
-                capsize=3,
-                linewidth=1.0,
-            )
-            positive_values = means[positive] + stds[positive]
-            if positive_values.size:
-                y_min = float(positive_values.min() / 10.0)
-                y_max = float(positive_values.max() * 3.0)
+    # Only the whole-budget work is shown; the up-to-final-best breakdown is
+    # still reported in the count tables above the figure.
+    fig, axes = plt.subplots(1, 3, figsize=(11.5, 4.4))
+    for ax, (metric, metric_title) in zip(axes, metrics, strict=True):
+        means = np.asarray(
+            [indexed_total.loc[label, f"{metric}_mean"] for label in labels],
+            dtype=float,
+        )
+        stds = np.asarray(
+            [indexed_total.loc[label, f"{metric}_std"] for label in labels],
+            dtype=float,
+        )
+        x = np.arange(len(labels))
+        positive = means > 0
+        ax.bar(
+            x[positive],
+            means[positive],
+            color=np.asarray(colors)[positive],
+            width=0.62,
+        )
+        lower = np.minimum(stds[positive], 0.9 * means[positive])
+        ax.errorbar(
+            x[positive],
+            means[positive],
+            yerr=[lower, stds[positive]],
+            fmt="none",
+            ecolor="black",
+            capsize=3,
+            linewidth=1.0,
+        )
+        positive_values = means[positive] + stds[positive]
+        if positive_values.size:
+            y_min = float(positive_values.min() / 10.0)
+            y_max = float(positive_values.max() * 3.0)
+        else:
+            y_min = 1.0
+            y_max = 3.0
+        ax.set_yscale("log")
+        ax.set_ylim(y_min, y_max)
+        for index, (mean, std) in enumerate(zip(means, stds, strict=True)):
+            if mean > 0:
+                ax.text(
+                    index,
+                    (mean + std) * 1.12,
+                    f"{mean:,.0f}",
+                    ha="center",
+                    va="bottom",
+                    fontsize=8,
+                )
             else:
-                y_min = 1.0
-                y_max = 3.0
-            ax.set_yscale("log")
-            ax.set_ylim(y_min, y_max)
-            for index, (mean, std) in enumerate(zip(means, stds, strict=True)):
-                if mean > 0:
-                    ax.text(
-                        index,
-                        (mean + std) * 1.12,
-                        f"{mean:,.0f}",
-                        ha="center",
-                        va="bottom",
-                        fontsize=8,
-                    )
-                else:
-                    ax.text(
-                        index,
-                        y_min,
-                        "0",
-                        ha="center",
-                        va="bottom",
-                        fontsize=8,
-                    )
-            ax.set_xticks(x, labels, rotation=15, ha="right", fontsize=8)
-            # Keep a tick slot for a zero-height bar too; otherwise autoscaling
-            # can clip or shift the label of the zero setup.
-            ax.set_xlim(-0.55, len(labels) - 0.45)
-            ax.set_title(f"{setting}: {metric_title}", fontsize=10)
-            ax.set_ylabel("mean ± std")
-            ax.grid(axis="y", which="both", alpha=0.25)
+                ax.text(
+                    index,
+                    y_min,
+                    "0",
+                    ha="center",
+                    va="bottom",
+                    fontsize=8,
+                )
+        ax.set_xticks(x, labels, rotation=15, ha="right", fontsize=8)
+        # Keep a tick slot for a zero-height bar too; otherwise autoscaling
+        # can clip or shift the label of the zero setup.
+        ax.set_xlim(-0.55, len(labels) - 0.45)
+        ax.set_title(f"{total_setting}: {metric_title}", fontsize=10)
+        ax.set_ylabel("mean ± std")
+        ax.grid(axis="y", which="both", alpha=0.25)
     fig.suptitle(
         f"{title or 'cost-accounting work'} (mean ± sample std over {len(experiment.seeds)} seeds)",
         fontsize=13,
