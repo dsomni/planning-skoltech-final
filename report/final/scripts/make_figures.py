@@ -3,8 +3,6 @@
 Quantitative figures (ablation, relaxation) are drawn from the saved CSV files. The path and convergence
 panels reuse the pixels of the saved notebook figures; only the axis labels are set again in a readable size.
 """
-import io
-import subprocess
 from pathlib import Path
 
 import matplotlib
@@ -18,18 +16,14 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / "figures"
-REPO = HERE.parents[1] / "planning-skoltech-final"
+# The scripts live in <repo>/report/final/scripts, regardless of the checkout name.
+REPO = HERE.parents[2]
 FROZEN = REPO / "results" / "frozen"
-BOUND = "origin/Duvan:results/frozen/07_bound_relaxation/"
+BOUND = FROZEN / "07_bound_relaxation"
 
 plt.rcParams.update({"font.family": "serif", "font.serif": ["STIXGeneral"], "mathtext.fontset": "stix", "font.size": 8,
                      "axes.titlesize": 8, "axes.labelsize": 8, "xtick.labelsize": 7, "ytick.labelsize": 7,
                      "legend.fontsize": 7, "axes.linewidth": 0.6, "pdf.fonttype": 42})
-
-
-def branch_csv(name):
-    text = subprocess.run(["git", "show", BOUND + name], cwd=REPO, capture_output=True, text=True, check=True).stdout
-    return pd.read_csv(io.StringIO(text))
 
 
 def save(fig, name):
@@ -112,7 +106,7 @@ def relaxation():
     names = {"mountain": "Mountain", "serpentine": "Serpentine", "labyrinth": "Labyrinth", "slalom": "Slalom", "table_pick": "Table pick"}
     fig, axes = plt.subplots(1, 2, figsize=(3.45, 1.6), sharey=True)
     for ax, file, colour, title in ((axes[0], "summary.csv", "#00796b", "vs. strict batches"), (axes[1], "vs_original.csv", "#c44e31", "vs. original schedule")):
-        d = branch_csv(file)
+        d = pd.read_csv(BOUND / file)
         d = d[(d.stage == "reference") & (d.variant == "adaptive")].set_index("map").loc[list(names)]
         y = np.arange(len(d))
         ax.hlines(y, -d.saving_pct_high, -d.saving_pct_low, color=colour, lw=1.4)

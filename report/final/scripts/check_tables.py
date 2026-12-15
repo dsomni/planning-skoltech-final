@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from make_figures import FROZEN, branch_csv
+from make_figures import BOUND, FROZEN
 
 tex = (Path(__file__).resolve().parents[1] / "main.tex").read_text()
 
@@ -62,7 +62,7 @@ for variant, (pairs, change, first, gap) in rows("tab:ablation").items():
     check((variant, "first"), first, values["median first path time [s]"])
     check((variant, "gap"), gap, values["median cost above best known [%]"])
 
-d = branch_csv("runs.csv")
+d = pd.read_csv(BOUND / "runs.csv")
 d = d[d.stage == "reference"]
 m = d.assign(cost=np.where(d.solved & d.valid_path, d.final_cost, np.inf)).groupby(["map", "variant"]).cost.median()
 for task, cells in rows("tab:bound").items():
