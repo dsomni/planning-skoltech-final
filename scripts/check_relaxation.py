@@ -5,31 +5,35 @@ from __future__ import annotations
 import argparse
 import json
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import yaml
 
-from planbench.core.planner import Budget
-from planbench.core.validate import validate_path
-from planbench.envs.relaxation_queries import make_query
-from planbench.eval.store import RunStore, source_hash
-from planbench.planners import AORRTC
+from planbench.envs.relaxation_queries import QUERY_NAMES, make_query
+from planbench.eval.store import RunStore, run_id, source_hash
+from planbench.planners import AORRTCStar
+
+if __package__:
+    from .run_bound_relaxation import Job, build_jobs
+else:
+    from run_bound_relaxation import Job, build_jobs
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "results/frozen/relaxation"
+OUT = ROOT / "results/frozen/07_bound_relaxation"
 KEYS = ["stage", "environment", "query", "seed", "mode", "budget"]
 
 
 def screen_panda() -> None:
     """Check all scene requests against the exact backend used by this study."""
-    from planbench.envs.mbm import DATA_DIR, MBMSpace, load_panda_urdf
+    from planbench.envs.mbm import DATA_DIR, PROBLEMS, MBMSpace, load_panda_urdf
     from planbench.envs.mbm.primitives import load_request, load_scene, problem_paths
 
     model = load_panda_urdf(DATA_DIR / "panda_spherized.urdf")
     rows = []
-    for family in ("bookshelf_small", "table_pick", "box", "cage"):
+    for family in PROBLEMS:
         folder = DATA_DIR / "problems" / f"{family}_panda"
         for file in sorted(folder.glob("request*.yaml")):
             index = int(file.stem.removeprefix("request"))
@@ -47,8 +51,8 @@ def screen_panda() -> None:
                 )
             )
     frame = pd.DataFrame(rows)
-    if len(frame) != 400:
-        raise ValueError(f"Expected 400 requests across four scene families, found {len(frame)}")
+    if len(frame) != 700 or not frame.groupby("family").size().eq(100).all():
+        raise ValueError(f"Expected 700 requests across seven scene families, found {len(frame)}")
     OUT.mkdir(exist_ok=True, parents=True)
     frame["both_valid"] = frame.valid_start & frame.valid_goal
     frame.to_csv(OUT / "panda_endpoints.csv", index=False)
@@ -57,212 +61,201 @@ def screen_panda() -> None:
     )
 
 
+def _read(name: str) -> pd.DataFrame:
+    # Preserve full precision in the final cost comparison across separate CSV files.
+    converters = (
+        {"cost": float}
+        if name.startswith("events")
+        else {"final_cost": lambda x: float(x or "nan")}
+    )
+    return pd.read_csv(OUT / name, dtype={"run_id": str, "source_hash": str}, converters=converters)
+
+
+def _expected(job: Job, task: dict, fingerprint: str) -> str:
+    """Rebuild the cache key from the declared task and planner settings."""
+    return run_id(
+        dict(
+            task=task,
+            planner=AORRTCStar.name,
+            planner_class=AORRTCStar.__name__,
+            seed=job.seed,
+            budget=job.limit().to_dict(),
+            params=job.params,
+            source_hash=fingerprint,
+        )
+    )
+
+
 def check_frozen() -> dict:
-    """Verify coverage, valid costs, paired first solutions and event monotonicity."""
+    """Verify every declared job, matched work starts, event trace and accepted deadline."""
     manifest = json.loads((OUT / "manifest.json").read_text())
     spec = yaml.safe_load((ROOT / "experiments/bound_relaxation.yaml").read_text())
     if not manifest["complete"] or spec != manifest["config"]:
         raise ValueError("Missing or stale full study export")
-    # Parse costs identically in both exports, including nearly equal improvements.
-    data = pd.read_csv(
-        OUT / "runs.csv",
-        dtype={"run_id": str},
-        converters={"final_cost": lambda x: float(x or "nan")},
-    )
-    grid = pd.read_csv(OUT / "sensitivity.csv", dtype={"run_id": str})
-    events = pd.read_csv(OUT / "events.csv.gz", dtype={"run_id": str}, converters={"cost": float})
-    if set(data.source_hash) != {manifest["source_hash"]} or set(grid.source_hash) != {
-        manifest["source_hash"]
-    }:
-        raise ValueError("Mixed source versions")
-    variants = set(spec["variants"])
-    if data.run_id.duplicated().any() or grid.run_id.duplicated().any():
-        raise ValueError("Duplicate run ID within a table")
-    if len(set(grid.run_id) & set(data.run_id)) != 10:
-        raise ValueError("Expected ten reused development runs in the sensitivity grid")
+    queries = json.loads((OUT / "queries.json").read_text())
+    data = _read("runs.csv")
+    grid = _read("sensitivity.csv")
+    trace = _read("events.csv.gz")
+    fingerprint = manifest["source_hash"]
+    jobs = build_jobs(spec, list(spec["stages"]))
+    rows = pd.concat([data, grid], ignore_index=True)
+    if len(jobs) != len(rows) or rows.run_id.nunique() != manifest["unique_runs"]:
+        raise ValueError("Design and exported counts differ")
+    indexed = rows.set_index(["stage", "run_id"])
+    if not indexed.index.is_unique:
+        raise ValueError("Duplicate run in one stage")
+    for job in jobs:
+        # A run ID must include the benchmark query, not just its display name.
+        name = QUERY_NAMES[job.environment][job.query]
+        task = queries["mbm-table_pick-2" if name == "table_pick" else name]
+        rid = _expected(job, task, fingerprint)
+        row = indexed.loc[(job.stage, rid)]
+        if (
+            row.variant,
+            row["map"],
+            row.seed,
+            row.budget,
+            row["mode"],
+            row.task,
+            row["query"],
+            row.environment,
+        ) != (
+            job.variant,
+            name,
+            job.seed,
+            job.budget,
+            job.mode,
+            task["task"],
+            job.query,
+            job.environment,
+        ):
+            raise ValueError(f"Mislabelled run {rid}")
+    if set(rows.source_hash) != {fingerprint} or not rows.valid_path.all():
+        raise ValueError("Mixed source hashes or invalid primary path")
     if (
-        len(data) != 4830
-        or len(grid) != 90
-        or not data.groupby(KEYS).variant.agg(set).eq(variants).all()
+        not np.isfinite(rows.loc[rows.solved, "final_cost"]).all()
+        or rows.loc[~rows.solved, "final_cost"].notna().any()
     ):
-        raise ValueError("Missing or unpaired main design points")
-    if not grid.groupby(["environment", "seed"]).size().eq(9).all():
-        raise ValueError("Incomplete adaptive grid")
-    if not data.valid_path.all() or not grid.valid_path.all():
-        raise ValueError("A path failed independent validation")
-    strict = data.variant.isin(["original", "strict"])
-    if data.loc[strict, "relaxation_activations"].any():
-        raise ValueError("A strict policy activated slack")
-    if not (data.relaxed_improvements <= data.relaxed_candidates).all():
-        raise ValueError("More shortcut wins than candidates")
+        raise ValueError("Invalid solved flag or cost")
+    if (rows.loc[rows.variant.isin(["original", "strict"]), "relaxation_activations"] != 0).any():
+        raise ValueError("A control activated slack")
+    if (rows.relaxed_improvements > rows.relaxed_candidates).any() or (
+        rows.relaxation_activations > rows.batches
+    ).any():
+        raise ValueError("Inconsistent diagnostic counts")
     if (
-        not np.isfinite(data.loc[data.solved, "final_cost"]).all()
-        or data.loc[~data.solved, "final_cost"].notna().any()
-    ):
-        raise ValueError("Success flag and cost disagree")
-    by_run = events.groupby("run_id", sort=False)
-    if (
-        (by_run.cost.diff() >= 0).any()
-        or (by_run.work.diff() < 0).any()
-        or (by_run.time.diff() < 0).any()
-    ):
+        rows.loc[rows["mode"] == "work", "iterations"] > rows.loc[rows["mode"] == "work", "budget"]
+    ).any():
+        raise ValueError("Extension allowance exceeded")
+    if not data.groupby(KEYS).variant.agg(set).eq(set(spec["variants"])).all():
+        raise ValueError("Unpaired design")
+    grouped = trace.groupby("run_id", sort=False)
+    counters = ["work", "time", "edge_cost_calls", "edge_bound_calls", "integral_evals"]
+    if (grouped.cost.diff() >= 0).any() or np.any(grouped[counters].diff().to_numpy() < 0):
         raise ValueError("Nonmonotone trace")
-    last = by_run.last()
-    solved = data[data.solved].set_index("run_id").sort_index()
+    first = grouped.first()
+    last = grouped.last()
+    solved = data[data.solved].set_index("run_id")
     if set(last.index) != set(solved.index):
         raise ValueError("Missing or unexpected traces")
-    np.testing.assert_array_equal(solved.final_cost, last.sort_index().cost)
+    np.testing.assert_array_equal(solved.final_cost, last.loc[solved.index].cost)
+    np.testing.assert_array_equal(solved.first_solution_work, first.loc[solved.index].work)
+    np.testing.assert_allclose(solved.first_solution_time, first.loc[solved.index].time, atol=1e-12)
     for mode in ("time", "work"):
         group = solved[solved["mode"] == mode]
         if (last.loc[group.index, mode] > group.budget).any():
-            raise ValueError("Late solution")
-    first = by_run.first()
+            raise ValueError("A solution arrived after the budget")
     work = data[data["mode"] == "work"].copy()
     work["initial_cost"] = work.run_id.map(first.cost)
-    # No policy choice is made before the first path, so work-limited rows
-    # must share exactly the same initial result, including unsolved cases.
-    if (
+    if np.any(
         work.groupby(KEYS)[["solved", "initial_cost", "first_solution_work"]]
         .nunique(dropna=False)
-        .gt(1)
-        .any()
-        .any()
+        .to_numpy()
+        > 1
     ):
-        raise ValueError("Methods diverged before their first feasible solution")
+        raise ValueError("Methods diverged before the first solution")
+    reference = data[data.stage == "reference"]
     paths = json.loads((OUT / "trajectories.json").read_text())
-    for example in paths:
-        job = solved.loc[example["run_id"]]
-        task = make_query(job.environment, job.split, int(job["query"]))
-        checked = validate_path(
-            task.space,
-            task.objective,
-            np.asarray(example["path"]),
-            start=task.start,
-            goal=task.goal,
-        )
-        if not checked.valid or not np.isclose(checked.cost, job.final_cost):
-            raise ValueError("Invalid plotted trajectory")
+    if len(paths) != reference.solved.sum() or {p["run_id"] for p in paths} != set(
+        reference.loc[reference.solved, "run_id"]
+    ):
+        raise ValueError("Missing reference trajectories")
     return dict(
-        source_hash=manifest["source_hash"],
-        unique_runs=len(set(data.run_id) | set(grid.run_id)),
+        source_hash=fingerprint,
+        unique_runs=rows.run_id.nunique(),
+        design_rows=len(rows),
         main_rows=len(data),
         sensitivity_rows=len(grid),
-        reused_rows=10,
-        events=len(events),
+        reused=len(rows) - rows.run_id.nunique(),
+        stage_rows={s: len(g) for s, g in rows.groupby("stage")},
+        events=len(trace),
         paired_work_groups=work.groupby(KEYS).ngroups,
-        plotted_paths_verified=len(paths),
-        invalid_paths=int((~data.valid_path).sum()),
-        solved=int(data.solved.sum()),
+        reference_paths=len(paths),
+        invalid_primary_paths=int((~rows.valid_path).sum()),
+        late_events=0,
     )
 
 
-def check_panda_work() -> dict:
-    """Audit the supplemental paired test separately from the original schedule."""
-    directory = OUT / "panda_work"
-    work = pd.read_csv(directory / "runs.csv", dtype={"run_id": str})
-    events = pd.read_csv(
-        directory / "events.csv.gz", dtype={"run_id": str}, converters={"cost": float}
-    )
-    manifest = json.loads((OUT / "manifest.json").read_text())
-    variants = {"original", "strict", "adaptive"}
-    if (
-        len(work) != 180
-        or work.run_id.duplicated().any()
-        or set(work.source_hash) != {manifest["source_hash"]}
-        or set(work.environment) != {"panda"}
-        or set(work["query"]) != {0, 1, 2}
-        or set(work.seed) != set(range(100, 120))
-        or set(work.budget) != {1000}
-        or set(work["mode"]) != {"work"}
-        or not work.valid_path.all()
-        or (work.iterations > work.budget).any()
-    ):
-        raise ValueError("Invalid Panda follow-up schedule or paths")
-    trace = events.groupby("run_id")
-    if (
-        (trace.cost.diff() >= 0).any()
-        or (trace.work.diff() < 0).any()
-        or (events.work > 1000).any()
-    ):
-        raise ValueError("Invalid Panda follow-up trace")
-    work["initial_cost"] = work.run_id.map(trace.first().cost)
-    pairs = work.groupby(["query", "seed"])
-    if (
-        pairs.ngroups != 60
-        or not pairs.variant.agg(set).eq(variants).all()
-        or np.any(
-            pairs[["solved", "initial_cost", "first_solution_work"]]
-            .nunique(dropna=False)
-            .to_numpy()
-            > 1
+def _replay_one(job: Job) -> str:
+    """Verify a full extension-limited trace in an empty temporary store."""
+    with tempfile.TemporaryDirectory() as directory:
+        store = RunStore(directory)
+        rec = store.run(
+            AORRTCStar,
+            make_query(job.environment, job.split, job.query),
+            job.seed,
+            job.limit(),
+            **job.params,
         )
-        or set(work.loc[work.solved, "run_id"]) != set(events.run_id)
-    ):
-        raise ValueError("Panda follow-up groups did not share the first solution")
-    solved = work[work.solved].set_index("run_id")
-    np.testing.assert_allclose(solved.final_cost, trace.last().loc[solved.index].cost, rtol=1e-12)
-    return dict(
-        unique_runs=len(work), paired_work_groups=pairs.ngroups, solved=int(work.solved.sum())
-    )
+        rid = rec["run_id"]
+        frozen = _read("runs.csv").set_index("run_id").loc[rid]
+        for key in [
+            "iterations",
+            "batches",
+            "relaxation_activations",
+            "relaxed_candidates",
+            "relaxed_improvements",
+            "collision_checks",
+            "solved",
+            "status",
+        ]:
+            if rec[key] != frozen[key]:
+                raise ValueError(f"Replay mismatch for {rid}, {key}")
+        actual = store.events(rid)
+        trace = _read("events.csv.gz")
+        expected = trace[trace.run_id == rid]
+        if len(actual) != len(expected):
+            raise ValueError(f"Different trace length for {rid}")
+        if len(actual):
+            for key in ["work", "edge_bound_calls", "edge_cost_calls", "integral_evals"]:
+                np.testing.assert_array_equal(actual[key], expected[key])
+            np.testing.assert_allclose(actual.cost, expected.cost, rtol=1e-12, atol=1e-12)
+        return rid
 
 
 def replay() -> int:
-    """Re-run seed 100 on query 0 for each work-limited held-out environment and policy."""
-    frame = pd.read_csv(OUT / "runs.csv", dtype={"run_id": str})
-    subset = frame[(frame.stage == "heldout") & (frame.seed == 100) & (frame["query"] == 0)]
-    events = pd.read_csv(OUT / "events.csv.gz", dtype={"run_id": str}, converters={"cost": float})
-    spec = yaml.safe_load((ROOT / "experiments/bound_relaxation.yaml").read_text())
-    if len(subset) != 14 or set(subset.source_hash) != {source_hash()}:
-        raise ValueError("Expected 14 trials with matching planner implementation")
-    with tempfile.TemporaryDirectory() as directory:
-        store = RunStore(directory)
-        for row in subset.itertuples():
-            params = {
-                **spec["common"],
-                "batch_size": spec["batch_size"],
-                **spec["variants"][row.variant],
-            }
-            rec = store.run(
-                AORRTC,
-                make_query(row.environment, row.split, row.query),
-                row.seed,
-                Budget(max_work=int(row.budget)),
-                **params,
-            )
-            if rec["run_id"] != row.run_id:
-                raise ValueError("Config fingerprint changed")
-            for key in (
-                "iterations",
-                "batches",
-                "relaxation_activations",
-                "relaxed_candidates",
-                "relaxed_improvements",
-                "collision_checks",
-            ):
-                if rec[key] != getattr(row, key):
-                    raise ValueError(f"Replay mismatch for {row.run_id}: {key}")
-            expected = events[events.run_id == row.run_id]
-            actual = store.events(row.run_id)
-            np.testing.assert_array_equal(actual.work, expected.work)
-            np.testing.assert_allclose(actual.cost, expected.cost, rtol=1e-12, atol=1e-12)
-    return len(subset)
+    """Replay seed 100 for all seven variants on every work-limited test task."""
+    manifest = json.loads((OUT / "manifest.json").read_text())
+    if manifest["source_hash"] != source_hash():
+        raise ValueError("Source files differ from the measured implementation")
+    subset = [job for job in build_jobs(manifest["config"], ["work"]) if job.seed == 100]
+    with ProcessPoolExecutor(max_workers=7) as pool:
+        return len(set(pool.map(_replay_one, subset)))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--screen-panda", action="store_true", help="Only audit MotionBenchMaker endpoints"
+        "--screen-panda", action="store_true", help="Only screen all Panda scene endpoints"
     )
     parser.add_argument(
-        "--replay", action="store_true", help="Also rerun representative work-limited trials"
+        "--replay", action="store_true", help="Also rerun the held-out work trials for seed 100"
     )
     args = parser.parse_args()
     if args.screen_panda:
         screen_panda()
     else:
         audit = check_frozen()
-        if (OUT / "panda_work/runs.csv").exists():
-            audit["panda_work_followup"] = check_panda_work()
         if args.replay:
             audit["work_traces_replayed"] = replay()
             (OUT / "audit.json").write_text(json.dumps(audit, indent=2) + "\n")

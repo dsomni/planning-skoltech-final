@@ -1,6 +1,7 @@
-"""Rebuild frozen relaxation figures, statistics and an executed notebook without rerunning planners.
+"""Analyse the shared AORRTC study from its frozen RunStore records.
 
-From the repository root, run: python scripts/analyze_relaxation.py
+Run with Python from the project root. Planner execution is separate so the
+published tables and figures can be audited without repeating timed searches.
 """
 
 from __future__ import annotations
@@ -13,7 +14,6 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import nbformat
 import numpy as np
 import pandas as pd
@@ -21,82 +21,58 @@ from IPython.core.interactiveshell import InteractiveShell
 from IPython.utils.capture import capture_output
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "results/frozen/relaxation"
+OUT = ROOT / "results/frozen/07_bound_relaxation"
 sys.path.insert(0, str(ROOT / "src"))
-from planbench.eval.stats import clopper_pearson  # noqa: E402
+from planbench.eval import aggregate_curves, best_cost_at, clopper_pearson  # noqa: E402
+from planbench.viz import relaxation as plots  # noqa: E402
 
-LABELS = {
-    "original": "Original",
-    "strict": "Strict batches",
-    "fixed05": "Fixed 5%",
-    "fixed10": "Fixed 10%",
-    "fixed20": "Fixed 20%",
-    "stagnation": "Stagnation",
-    "adaptive": "Adaptive",
-}
-COLORS = dict(
-    zip(
-        LABELS,
-        ["#758394", "#1a3457", "#d9a14e", "#c56e27", "#9d3f32", "#8057b6", "#00836f"],
-        strict=True,
-    )
-)
-ENV = {
-    "moonwalker": "Moonwalker",
-    "se2": "SE(2) piano",
-    "maze": "PointMaze",
-    "panda": "Franka Panda",
-}
-GROUP = ["split", "environment", "mode", "budget"]
-PAIR = [*GROUP, "query", "seed"]
+GROUP = ["stage", "split", "environment", "map", "query", "mode", "budget"]
+PAIR = [*GROUP, "seed"]
+COUNTERS = ["edge_bound_calls", "edge_cost_calls", "integral_evals"]
 DRAWS = 2000
 
 
-def load_runs(path: Path, reference: str = "strict") -> pd.DataFrame:
-    """Check independent-run keys and pair with the requested strict control."""
+def load_runs(path: Path) -> pd.DataFrame:
+    """Check run identity, group coverage and deadline-aware outcomes."""
     data = pd.read_csv(path, dtype={"run_id": str, "source_hash": str, "git_sha": str})
-    if data.empty or data.duplicated([*PAIR, "variant"]).any():
-        raise ValueError(f"{path} must contain one row per query, seed, method and budget.")
-    if not set(data.variant) <= LABELS.keys() or not set(data.environment) <= ENV.keys():
-        raise ValueError("Unknown algorithm or environment in the frozen run export.")
-    if not data.solved.isin([True, False]).all():
-        raise ValueError("Each row needs a deadline-aware boolean solved flag.")
+    if data.empty or data.run_id.duplicated().any() or data.duplicated([*PAIR, "variant"]).any():
+        raise ValueError(f"{path} needs one distinct record per map, seed, method and budget.")
+    if not set(data["map"]) <= plots.MAPS.keys():
+        raise ValueError("Unknown map in the frozen run export")
+    if not data.solved.isin([True, False]).all() or not data.valid_path[data.solved].all():
+        raise ValueError("Found an inconsistent solve flag")
     if not np.isfinite(data.loc[data.solved, "final_cost"]).all():
-        raise ValueError("A solved run has no finite validated cost.")
-    data.loc[~data.solved, "final_cost"] = np.nan
-    control = data.loc[data.variant == reference, [*PAIR, "final_cost"]]
-    if len(control) != len(data[PAIR].drop_duplicates()):
-        raise ValueError(f"Missing control rows for {reference}")
-    data = data.merge(
-        control.rename(columns={"final_cost": "strict_cost"}), on=PAIR, how="left", validate="m:1"
-    )
-    # Positive savings mean a lower cost than the control for that exact query and seed.
-    data["saving_pct"] = 100 * (1 - data.final_cost / data.strict_cost.where(data.strict_cost > 0))
+        raise ValueError("A solved run has no finite validated cost")
+    data.loc[~data.solved, ["final_cost", "first_solution_time", "first_solution_work"]] = np.nan
+    # Integration pilots are logged but never used to estimate test performance.
+    data = data[data.stage != "pilot"].reset_index(drop=True)
+    if not data.groupby(PAIR).variant.agg(set).eq(set(plots.LABELS)).all():
+        raise ValueError("Every seed must include all seven policies")
     return data
 
 
-def _median_ci(values, resamples):
-    # Query geometry stays fixed. Resample whole seed rows, preserving the same
-    # query/seed matches across policies and conditioning only cost on success.
-    if not np.isfinite(values).any():
-        return np.nan, np.nan, np.nan
-    with warnings.catch_warnings():
-        warnings.filterwarnings("ignore", message="All-NaN slice encountered")
-        draws = np.nanmedian(values[resamples], axis=(1, 2))
-    bounds = np.nanquantile(draws, [0.025, 0.975])
-    return np.nanmedian(values), *bounds
-
-
-def summarize(data: pd.DataFrame) -> pd.DataFrame:
-    """Summarize every variant at each budget, preserving unsuccessful pairs in coverage."""
+def summaries(runs: pd.DataFrame, reference: str = "strict") -> pd.DataFrame:
+    """Compute median paired savings and solve counts for every map and limit."""
+    control = runs[runs.variant == reference][[*PAIR, "final_cost"]]
+    data = runs.merge(
+        control.rename(columns={"final_cost": "reference_cost"}), on=PAIR, validate="m:1"
+    )
+    if len(data) != len(runs):
+        raise ValueError(f"Incomplete pair coverage for {reference}")
+    # Missing costs remain absent from paired comparisons and count as solve failures.
+    data["saving_pct"] = 100 * (
+        1 - data.final_cost / data.reference_cost.where(data.reference_cost > 0)
+    )
     rows = []
-    rng = np.random.default_rng(20261212)
-    for keys, block in data.groupby(GROUP, sort=True):
+    rng = np.random.default_rng(20261215)
+    for keys, block in data.groupby(GROUP):
         assert isinstance(keys, tuple)
-        seeds = np.sort(block.seed.unique())
-        draws = rng.integers(len(seeds), size=(DRAWS, len(seeds)))
+        count = block.seed.nunique()
+        # One seed is one sampling unit for this fixed map. Use the same draws
+        # for every policy and statistic, retaining the original seed pairing.
+        draws = rng.integers(count, size=(DRAWS, count))
         for variant, group in block.groupby("variant"):
-            count = len(group)
+            group = group.sort_values("seed")
             solved = int(group.solved.sum())
             lo, hi = clopper_pearson(solved, count)
             paired = group.saving_pct.dropna()
@@ -104,9 +80,9 @@ def summarize(data: pd.DataFrame) -> pd.DataFrame:
             row = dict(zip(GROUP, keys, strict=True))
             row.update(
                 variant=variant,
+                control=reference,
                 runs=count,
-                seeds=group.seed.nunique(),
-                queries=group["query"].nunique(),
+                seeds=count,
                 solved=solved,
                 failures=count - solved,
                 solve_rate=solved / count,
@@ -120,278 +96,145 @@ def summarize(data: pd.DataFrame) -> pd.DataFrame:
                 candidates=int(group.relaxed_candidates.sum()),
                 converted=int(group.relaxed_improvements.sum()),
                 activated_runs=int((group.relaxation_activations > 0).sum()),
+                all_trial_cost=float(group.final_cost.fillna(np.inf).median()),
             )
             if row["converted"] > row["candidates"]:
-                raise ValueError("A shortcut conversion requires an over-bound candidate.")
+                raise ValueError("A shortcut conversion requires an over-bound candidate")
             for column in [
                 "final_cost",
                 "saving_pct",
                 "first_solution_time",
+                "first_solution_work",
                 "shortcut_time",
+                "iterations",
                 "collision_checks",
             ]:
-                matrix = group.pivot(index="seed", columns="query", values=column).reindex(seeds)
-                if column == "first_solution_time":
-                    matrix = matrix.where(
-                        group.pivot(index="seed", columns="query", values="solved")
-                    )
-                median, low, high = _median_ci(matrix.to_numpy(dtype=float), draws)
-                row[column], row[column + "_low"], row[column + "_high"] = median, low, high
+                values = group[column].to_numpy(dtype=float)
+                if np.isfinite(values).any():
+                    # A resample can have no jointly solved pairs. Such draws
+                    # do not contribute a conditional median.
+                    with warnings.catch_warnings():
+                        warnings.filterwarnings("ignore", message="All-NaN slice encountered")
+                        medians = np.nanmedian(values[draws], axis=1)
+                    bounds = np.nanquantile(medians, [0.025, 0.975])
+                    row[column] = np.nanmedian(values)
+                    row[column + "_low"], row[column + "_high"] = bounds
+                else:
+                    row[column] = row[column + "_low"] = row[column + "_high"] = np.nan
             rows.append(row)
-    result = pd.DataFrame(rows)
-    result["variant"] = pd.Categorical(result.variant, categories=list(LABELS), ordered=True)
-    return result.sort_values([*GROUP, "variant"]).reset_index(drop=True)
+    return _ordered(pd.DataFrame(rows))
 
 
-def focus_rows(data: pd.DataFrame) -> pd.DataFrame:
-    """Choose one comparable horizon for the main figures, with a work-only pilot fallback."""
-    # Prefer the largest time budget on held-out queries. A pilot-only export
-    # instead shows the largest available development work budget, explicitly labeled.
-    selected = data[data.split == ("test" if "test" in set(data.split) else "dev")]
-    selected = selected[selected["mode"] == ("time" if "time" in set(selected["mode"]) else "work")]
-    return selected[selected.budget == selected.budget.max()]
-
-
-def setting(frame):
-    """Format the split and common budget of a selected block."""
-    row = frame.iloc[0]
-    split = "Held-out" if row.split == "test" else "Development"
-    budget = f"{row.budget:g} s" if row["mode"] == "time" else f"{row.budget:,.0f} extensions"
-    return f"{split}  /  {budget}"
-
-
-def _panels(frame, height=3.0):
-    names = [name for name in ENV if name in set(frame.environment)]
-    cols = min(2, len(names))
-    rows = (len(names) + cols - 1) // cols
-    fig, grid = plt.subplots(
-        rows, cols, figsize=(5.65 * cols, height * rows), squeeze=False, layout="constrained"
+def _ordered(frame):
+    # Keep notebook, CSV and figure ordering identical across all budgets.
+    return (
+        frame.assign(
+            map_index=frame["map"].map({m: i for i, m in enumerate(plots.MAPS)}),
+            method_index=frame.variant.map({v: i for i, v in enumerate(plots.LABELS)}),
+        )
+        .sort_values(["stage", "budget", "map_index", "method_index"])
+        .drop(columns=["map_index", "method_index"])
+        .reset_index(drop=True)
     )
-    for unused in grid.flat[len(names) :]:
-        unused.remove()
-    return fig, list(zip(names, grid.flat, strict=False))
 
 
-def _finish(fig, directory, name):
-    fig.savefig(directory / f"{name}.png", dpi=155, bbox_inches="tight", facecolor="white")
-    plt.close(fig)
+def load_events(path: Path, runs: pd.DataFrame) -> pd.DataFrame:
+    """Check the final cost in every exported trace before reconstructing curves."""
+    traces = pd.read_csv(path, dtype={"run_id": str})
+    traces = traces[traces.run_id.isin(runs.run_id)]
+    last = traces.groupby("run_id").last()
+    solved = runs[runs.solved].set_index("run_id")
+    if set(last.index) != set(solved.index):
+        raise ValueError("Trace coverage differs from solved runs")
+    np.testing.assert_allclose(last.cost, solved.loc[last.index].final_cost, rtol=1e-12)
+    return traces
 
 
-def boxplots(selected, directory):
-    """Show every policy's conditional costs in the same order, including empty groups."""
-    fig, panels = _panels(selected, 3.45)
-    for env, ax in panels:
-        part = selected[selected.environment == env]
-        methods = [v for v in LABELS if v in set(part.variant)]
-        series = [part.loc[part.variant == v, "final_cost"].dropna().to_numpy() for v in methods]
-        labels = [
-            f"{LABELS[v]}  ({len(values)})" for v, values in zip(methods, series, strict=True)
-        ]
-        bp = ax.boxplot(
-            series,
-            orientation="horizontal",
-            patch_artist=True,
-            tick_labels=labels,
-            medianprops={"color": "#101c30", "linewidth": 1.6},
-            flierprops={"markersize": 3, "markeredgecolor": "#8592a4"},
-        )
-        for box, v in zip(bp["boxes"], methods, strict=True):
-            box.set(facecolor=COLORS[v], alpha=0.7, edgecolor=COLORS[v])
-        ax.invert_yaxis()
-        ax.set_title(ENV[env], loc="left")
-        ax.set_xlabel("Validated path cost   /   lower is better")
-        ax.grid(axis="x", alpha=0.2)
-    fig.suptitle(f"{setting(selected)}  •  Cost among solved runs (n)", fontweight="bold")
-    _finish(fig, directory, "cost_distributions")
-
-
-def convergence(selected, directory):
-    """Compute median and interquartile bands by reading events up to the stated budget."""
-    archive = directory / "events.csv.gz"
-    if not archive.exists():
-        return False
-    events = pd.read_csv(archive, dtype={"run_id": str})
-    selected_events = events[events.run_id.isin(selected.run_id)]
-    event_groups = {rid: trace for rid, trace in selected_events.groupby("run_id")}
-    mode = selected.iloc[0]["mode"]
-    limit = selected.iloc[0].budget
-    grid = np.linspace(0.0, limit, 101)[1:]
-    fig, panels = _panels(selected, 3.45)
+def accounting(runs, traces):
+    """Report mean and sample SD of each counter at both accounting windows."""
+    last = traces.groupby("run_id").last()[COUNTERS]
     rows = []
-    for env, ax in panels:
-        part = selected[selected.environment == env]
-        for variant in ["original", "strict", "fixed10", "stagnation", "adaptive"]:
-            subset = part[part.variant == variant]
-            if not len(subset):
-                continue
-            matrix = np.full((len(subset), len(grid)), np.nan)
-            for i, record in enumerate(subset.itertuples()):
-                if not record.solved:
-                    continue
-                trace = event_groups[record.run_id]
-                # The last improvement no later than the checkpoint is the current incumbent.
-                index = np.searchsorted(trace[mode].to_numpy(), grid, side="right") - 1
-                ok = index >= 0
-                matrix[i, ok] = trace.cost.to_numpy()[index[ok]]
-            with warnings.catch_warnings():
-                warnings.filterwarnings("ignore", message="All-NaN slice encountered")
-                q1, med, q3 = np.nanquantile(matrix, [0.25, 0.5, 0.75], axis=0)
-            for j, at in enumerate(grid):
-                rows.append(
-                    dict(
-                        environment=env,
-                        variant=variant,
-                        split=part.iloc[0].split,
-                        mode=mode,
-                        budget=limit,
-                        checkpoint=at,
-                        solved=np.isfinite(matrix[:, j]).sum(),
-                        runs=len(subset),
-                        q25=q1[j],
-                        median=med[j],
-                        q75=q3[j],
-                    )
-                )
-            ax.fill_between(grid, q1, q3, color=COLORS[variant], alpha=0.075, linewidth=0)
-            ax.plot(
-                grid,
-                med,
-                color=COLORS[variant],
-                label=LABELS[variant],
-                linewidth=2 if variant == "adaptive" else 1.45,
-                linestyle="--" if variant == "original" else "-",
-            )
-        ax.set(
-            xlabel="Elapsed time (s)" if mode == "time" else "Extension attempts",
-            ylabel="Median path cost",
-            xlim=(0, limit),
-        )
-        ax.set_title(ENV[env], loc="left")
-        ax.grid(alpha=0.2)
-        ax.legend(frameon=False, fontsize=8, ncol=2)
-    fig.suptitle(f"{setting(selected)}  •  Cost after the first solution", fontweight="bold")
-    pd.DataFrame(rows).to_csv(directory / "convergence.csv", index=False)
-    _finish(fig, directory, "convergence")
-    return True
+    for keys, group in runs.groupby([*GROUP, "variant"]):
+        best = last.reindex(group.run_id).dropna()
+        # Every trial has whole-budget counts. The last accepted solution
+        # defines a second, earlier snapshot only in successful trials.
+        for window, subset in [("budget", group), ("best", best)]:
+            row = dict(zip([*GROUP, "variant"], keys, strict=True))
+            row.update(window=window, n=len(subset))
+            for col in COUNTERS:
+                row[col + "_mean"] = subset[col].mean()
+                row[col + "_std"] = subset[col].std(ddof=1)
+            rows.append(row)
+    return _ordered(pd.DataFrame(rows))
 
 
-def heatmap(directory):
-    """Render the separate adaptive-policy development sweep without tuning on test queries."""
-    path = directory / "sensitivity.csv"
-    if not path.exists():
-        return False
-    data = pd.read_csv(path)
-    if data.duplicated(["environment", "query", "seed", "epsilon", "saturation"]).any():
-        raise ValueError("Duplicate adaptive sensitivity result")
-    if data.empty:
-        return False
-    data.loc[~data.solved, "final_cost"] = np.nan
-    # For each setting, use the same paired-seed uncertainty calculation as the main study.
+def convergence(runs: pd.DataFrame, traces: pd.DataFrame) -> pd.DataFrame:
+    """Reconstruct all-trial cost and shortest configuration-length curves."""
+    by_id = {rid: frame for rid, frame in traces.groupby("run_id")}
     rows = []
-    rng = np.random.default_rng(20261212)
-    for keys, block in data.groupby([*GROUP, "query"]):
+    for keys, group in runs.groupby([*GROUP, "variant"]):
         assert isinstance(keys, tuple)
-        seeds = np.sort(block.seed.unique())
-        draws = rng.integers(len(seeds), size=(DRAWS, len(seeds)))
-        for setting_key, cell in block.groupby(["epsilon", "saturation"]):
-            assert isinstance(setting_key, tuple)
-            eps, sat = setting_key
-            panel = cell.set_index("seed").reindex(seeds)[["final_cost"]].to_numpy(dtype=float)
-            med, low, high = _median_ci(panel, draws)
-            n = int(cell.solved.sum())
-            solve_low, solve_high = clopper_pearson(n, len(cell))
-            rows.append(
-                dict(zip([*GROUP, "query"], keys, strict=True))
-                | {
-                    "epsilon": eps,
-                    "saturation": sat,
-                    "runs": len(cell),
-                    "solved": n,
-                    "solve_low": solve_low,
-                    "solve_high": solve_high,
-                    "median_cost": med,
-                    "cost_low": low,
-                    "cost_high": high,
-                }
+        row = dict(zip([*GROUP, "variant"], keys, strict=True))
+        grid = np.linspace(0, row["budget"], 101)
+        # Keep every unsolved trial as positive infinity at each checkpoint.
+        matrix = {key: [] for key in ["cost", "path_length"]}
+        for rid in group.run_id:
+            trace = by_id.get(rid)
+            for metric, curves in matrix.items():
+                if trace is None:
+                    curves.append(np.full_like(grid, np.inf))
+                    continue
+                # A lower objective may increase the geometric length. Compute
+                # minima before sampling so an intermediate short path is not
+                # lost when several events fall in one checkpoint interval.
+                series = trace[[row["mode"], metric]].copy()
+                series.columns = ["time", "cost"]
+                series["cost"] = series["cost"].cummin()
+                curves.append(best_cost_at(series, grid))
+        stats = aggregate_curves(matrix, grid)
+        table = pd.DataFrame({"checkpoint": grid, **row})
+        table["runs"] = len(group)
+        table["solved"] = np.isfinite(np.vstack(matrix["cost"])).sum(axis=0)
+        for metric, prefix in [("cost", ""), ("path_length", "length_")]:
+            for statistic in ("median", "q25", "q75"):
+                # Linear interpolation at the finite/infinite boundary can
+                # produce NaN. With finite event costs this represents censoring.
+                values = stats[metric][statistic]
+                table[prefix + statistic] = np.where(np.isnan(values), np.inf, values)
+            finite = table[prefix + "median"].replace(np.inf, np.nan).dropna()
+            if (finite.diff() > 1e-12).any():
+                raise ValueError("All-trial median increased")
+        np.testing.assert_allclose(
+            table["median"].iloc[-1], group.final_cost.fillna(np.inf).median()
+        )
+        rows.append(table)
+    return pd.concat(rows, ignore_index=True)
+
+
+def sensitivity(grid: pd.DataFrame) -> pd.DataFrame:
+    """Summarize the small development sweep in a separate seed sample."""
+    rng = np.random.default_rng(20261216)
+    rows = []
+    for keys, block in grid.groupby(["map", "budget", "epsilon", "saturation"]):
+        assert isinstance(keys, tuple)
+        scores = block.loc[block.solved, "final_cost"].to_numpy()
+        if len(scores):
+            draws = rng.choice(scores, size=(DRAWS, len(scores)), replace=True)
+            estimate = np.median(scores)
+            lo, hi = np.quantile(np.median(draws, axis=1), [0.025, 0.975])
+        else:
+            estimate = lo = hi = np.nan
+        rows.append(
+            dict(zip(["map", "budget", "epsilon", "saturation"], keys, strict=True))
+            | dict(
+                runs=len(block), solved=len(scores), median_cost=estimate, cost_low=lo, cost_high=hi
             )
-    pd.DataFrame(rows).to_csv(directory / "sensitivity_summary.csv", index=False)
-    fig, panels = _panels(data, 3.25)
-    for env, ax in panels:
-        part = data[data.environment == env]
-        table = part.groupby(["epsilon", "saturation"]).final_cost.median().unstack()
-        image = ax.imshow(table, cmap="Blues", aspect="auto")
-        ax.set_xticks(range(len(table.columns)), [f"{s:g}" for s in table.columns])
-        ax.set_yticks(range(len(table.index)), [f"{s:.0%}" for s in table.index])
-        ax.set(xlabel="Stalled batches to saturation", ylabel="Maximum relaxation")
-        ax.set_title(ENV[env], loc="left")
-        for (i, j), value in np.ndenumerate(table.to_numpy()):
-            label = f"{value:.3f}" if np.isfinite(value) else "—"
-            ax.text(
-                j,
-                i,
-                label,
-                ha="center",
-                va="center",
-                color="white" if image.norm(value) > 0.57 else "#17324d",
-                fontsize=11,
-            )
-        fig.colorbar(image, ax=ax, shrink=0.84, format="%.3f")
-    fig.suptitle(f"{setting(data)}  •  Median adaptive cost", fontweight="bold")
-    _finish(fig, directory, "sensitivity")
-    return True
+        )
+    return pd.DataFrame(rows)
 
 
-def trajectories(selected, directory):
-    """Plot one common query and seed with its actual space, obstacles and endpoints."""
-    path = directory / "trajectories.json"
-    if not path.exists():
-        return False
-    from planbench.envs.relaxation_queries import make_query
-
-    paths = {r["run_id"]: r["path"] for r in json.loads(path.read_text()) if r.get("path")}
-    chosen = selected[
-        selected.run_id.isin(paths) & selected.environment.isin(["moonwalker", "se2"])
-    ]
-    chosen = chosen[chosen.variant.isin(["original", "strict", "adaptive"])]
-    failed = set()
-    if (directory / "geometry_checks.csv").exists():
-        checks = pd.read_csv(directory / "geometry_checks.csv", dtype={"run_id": str})
-        failed = set(checks.loc[checks.solved & ~checks.passed, "run_id"])
-    if not len(chosen):
-        return False
-    fig, panels = _panels(chosen, 4.65)
-    for env, ax in panels:
-        subset = chosen[chosen.environment == env].sort_values(["query", "seed"])
-        first = subset.iloc[0]
-        task = make_query(env, first.split, int(first["query"]))
-        draw = getattr(task.space, "draw_background", None)
-        if not callable(draw):
-            raise TypeError("The plotted task needs a background renderer")
-        draw(ax)
-        subset = subset[(subset["query"] == first["query"]) & (subset.seed == first.seed)]
-        for row in subset.itertuples():
-            states = np.array(paths[row.run_id])
-            ax.plot(
-                *states[:, :2].T,
-                color=COLORS[row.variant],
-                lw=2.2,
-                zorder=5,
-                linestyle={"strict": "--", "original": ":", "adaptive": "-"}[row.variant],
-                label=f"{LABELS[row.variant]}  {row.final_cost:.3f}"
-                + ("  (fails finer check)" if row.run_id in failed else ""),
-            )
-        ax.scatter(*task.start[:2], s=45, c="#113451", edgecolor="white", zorder=7)
-        ax.scatter(*task.goal[:2], s=52, marker="D", c="#dd833c", edgecolor="white", zorder=7)
-        ax.set_title(f"{ENV[env]}  /  query {first['query']}, seed {first.seed}", loc="left")
-        ax.set(xlabel="x (m)", ylabel="y (m)")
-        ax.legend(loc="upper left", fontsize=8, framealpha=0.95)
-    fig.suptitle(f"{setting(chosen)}  •  One matched example", fontweight="bold")
-    _finish(fig, directory, "paths")
-    return True
-
-
-def _interval(row, column, digits=2, scale=1):
-    values = [row[column + s] * scale for s in ("", "_low", "_high")]
+def _interval(row, column, digits=2):
+    values = [row[column + s] for s in ("", "_low", "_high")]
     if not np.isfinite(values[0]):
         return "—"
     mid, lo, hi = (f"{v:.{digits}f}" for v in values)
@@ -399,149 +242,107 @@ def _interval(row, column, digits=2, scale=1):
 
 
 def comparison(summary):
-    """Format the two primary endpoints with their denominators and intervals."""
+    """Report conditional cost medians beside unconditional solve intervals."""
+    return pd.DataFrame(
+        [
+            {
+                "Map": plots.MAPS[r["map"]],
+                "Policy": plots.LABELS[r.variant],
+                "Solved": f"{r.solved}/{r.runs}",
+                "Solve % [95% CI]": f"{r.solve_rate:.1%} [{100 * r.solve_low:.1f}, {100 * r.solve_high:.1f}]",
+                "Cost [95% CI]": _interval(r, "final_cost", 3),
+                "Savings % [95% CI]": _interval(r, "saving_pct", 3),
+                "Paired W/T/L": f"{r.wins}/{r.ties}/{r.losses}",
+            }
+            for _, r in summary.iterrows()
+        ]
+    )
+
+
+def adaptive_comparison(strict, original):
+    """Separate bound effects from the change to a fixed restart cap."""
     rows = []
-    for _, row in summary.iterrows():
+    for _, r in strict[strict.variant == "adaptive"].iterrows():
+        other = original[
+            (original.variant == "adaptive")
+            & (original["map"] == r["map"])
+            & (original.stage == r.stage)
+            & (original.budget == r.budget)
+        ].iloc[0]
         rows.append(
             {
-                "Task": ENV[row.environment],
-                "Method": LABELS[row.variant],
-                "Solved": f"{row.solved}/{row.runs}",
-                "Rate % [95% CI]": f"{100 * row.solve_rate:.1f} [{100 * row.solve_low:.1f}, {100 * row.solve_high:.1f}]",
-                "Cost [95% CI]": _interval(row, "final_cost", 3),
-                "Paired savings % [95% CI]": _interval(row, "saving_pct"),
-                "Win / tie / loss": f"{row.wins} / {row.ties} / {row.losses}",
+                "Map": plots.MAPS[r["map"]],
+                "Cap": f"{r.budget:g} s" if r["mode"] == "time" else f"{r.budget:,.0f} ext.",
+                "Solved": f"{r.solved}/{r.runs}",
+                "vs strict batches % [95% CI]": _interval(r, "saving_pct", 3),
+                "Pairs": r.pairs,
+                "vs original % [95% CI]": _interval(other, "saving_pct", 3),
+                "Pairs vs original": other.pairs,
+                "Activated": f"{r.activated_runs}/{r.runs}",
             }
         )
     return pd.DataFrame(rows)
-
-
-def findings(summary, complete):
-    """Describe the primary comparison without interpreting incomplete exports as final."""
-    if not complete:
-        return "Partial export. Wait for all scheduled runs before interpreting these differences."
-    sentences = []
-    for _, row in summary[summary.variant == "adaptive"].iterrows():
-        if not row.pairs:
-            sentences.append(f"{ENV[row.environment]} has no jointly solved pairs.")
-            continue
-        if row.saving_pct_low > 0:
-            inference = "The interval favors adaptive relaxation."
-        elif row.saving_pct_high < 0:
-            inference = "The interval favors strict batches."
-        else:
-            inference = "The interval includes zero."
-        sentences.append(
-            f"{ENV[row.environment]} had {row.pairs} jointly solved pairs. "
-            f"Median adaptive savings were {row.saving_pct:+.3f}% "
-            f"(95% interval {row.saving_pct_low:+.3f}% to {row.saving_pct_high:+.3f}%). "
-            f"{inference}"
-        )
-    return "\n".join(sentences)
-
-
-def recommendation(focus, switch, checked):
-    """Relate the matched restart comparison to the practical baseline choice."""
-    for table, control in [(focus, "strict batches"), (switch, "the original schedule")]:
-        adaptive = table[(table.variant == "adaptive") & (table.pairs > 0)]
-        better = adaptive[adaptive.saving_pct_low > 0]
-        worse = adaptive[adaptive.saving_pct_high < 0]
-        print(
-            f"Against {control}, the adaptive savings interval lies above zero in "
-            f"{len(better)} of {len(adaptive)} tasks and below zero in {len(worse)}."
-        )
-        if control == "the original schedule" and len(adaptive) and better.empty:
-            print("Keep the original schedule as the default for these budgets.")
-    for row in focus[focus.variant == "adaptive"].itertuples():
-        if row.activated_runs == 0:
-            print(f"{ENV[row.environment]} never activated adaptive slack. Its effect is untested.")
-    failed = int((checked.solved - checked.passed).sum())
-    print(f"The finer checks rejected {failed} of {checked.solved.sum()} returned paths.")
 
 
 def diagnostics(summary):
-    """Report separate counts for triggering the rule and converting a raw candidate."""
-    rows = []
-    for _, row in summary.iterrows():
-        rows.append(
+    """Describe activation, conversion, and timing for each policy."""
+    return pd.DataFrame(
+        [
             {
-                "Task": ENV[row.environment],
-                "Method": LABELS[row.variant],
-                "Runs activated": f"{row.activated_runs}/{row.runs}",
-                "Relaxed batches": row.activations,
-                "Conversions / candidates": f"{row.converted}/{row.candidates}"
-                if row.candidates
-                else "—",
-                "First solution, ms [95% CI]": _interval(row, "first_solution_time", 1, 1000),
-                "Shortcuts, ms [95% CI]": _interval(row, "shortcut_time", 1, 1000),
-                "Collision checks [95% CI]": _interval(row, "collision_checks", 0),
+                "Map": plots.MAPS[r["map"]],
+                "Policy": plots.LABELS[r.variant],
+                "Activated runs": f"{r.activated_runs}/{r.runs}",
+                "Relaxed batches": r.activations,
+                "Conversions / candidates": f"{r.converted:,} / {r.candidates:,}",
+                "First solution (s)": _interval(r, "first_solution_time", 3),
+                "Shortcuts (s)": _interval(r, "shortcut_time", 3),
+                "Extensions": _interval(r, "iterations", 0),
             }
-        )
-    return pd.DataFrame(rows)
+            for _, r in summary.iterrows()
+        ]
+    )
 
 
-def design(data):
-    """Display actual coverage, independent of how many stages have finished."""
-    rows = []
-    for (split, env, mode), group in data.groupby(["split", "environment", "mode"]):
-        seeds = sorted(int(x) for x in group.seed.unique())
-        sequence = (
-            f"{seeds[0]}–{seeds[-1]}"
-            if len(seeds) > 1 and seeds[-1] - seeds[0] + 1 == len(seeds)
-            else ", ".join(map(str, seeds))
-        )
-        rows.append(
-            {
-                "Split": split,
-                "Task": ENV[env],
-                "Query IDs": ", ".join(map(str, sorted(group["query"].unique()))),
-                "Seeds": f"{len(seeds)} ({sequence})",
-                "Budget": ", ".join(f"{n:g}" for n in sorted(group.budget.unique()))
-                + (" s" if mode == "time" else " extensions"),
-                "Policies": group.variant.nunique(),
-                "Runs": len(group),
-                "Unsolved": int((~group.solved).sum()),
-            }
-        )
-    return pd.DataFrame(rows)
+def counts_table(counts):
+    """Display the common accounting protocol using mean and sample SD."""
+    labels = ["Bound calls", "Cost calls", "Integration nodes"]
+    data = counts[["map", "variant", "window", "n"]].copy()
+    data["map"] = data["map"].map(plots.MAPS)
+    data["variant"] = data.variant.map(plots.LABELS)
+    for column, title in zip(COUNTERS, labels, strict=True):
+        data[title] = [
+            f"{a:,.0f} ± {b:,.0f}" if np.isfinite(b) else f"{a:,.0f}" if np.isfinite(a) else "—"
+            for a, b in zip(counts[column + "_mean"], counts[column + "_std"], strict=True)
+        ]
+    return data
 
 
-def query_table(tasks):
-    """Show the input configurations exported alongside the run records."""
-    rows = []
-    for name, spec in sorted(tasks.items()):
-        meta, space = spec["meta"], spec["space"]
-        env = meta["environment"]
-        if env == "moonwalker":
-            detail = f"hill obstacles {space['obstacles']}"
-        elif env == "se2":
-            detail = f"{space['width']} × {space['height']} m, obstruction {space['obstacles']}"
-        elif env == "maze":
-            detail = f"{space['env_id']}, reset {space['seed']}"
-        else:
-            detail = f"{meta['problem']} / {meta['scene']} / {meta['request']}"
-        rows.append(
-            {
-                "Query": name,
-                "Start": str(np.round(spec["start"], 3).tolist()),
-                "Goal": str(np.round(spec["goal"], 3).tolist()),
-                "Geometry": detail,
-            }
-        )
-    return pd.DataFrame(rows)
+def findings(strict, original):
+    """Explain comparisons only where paired observations are available."""
+    for control, table in [("strict batches", strict), ("the original schedule", original)]:
+        paired = table[(table.variant == "adaptive") & (table.pairs > 0)]
+        positive = paired[paired.saving_pct_low > 0]
+        negative = paired[paired.saving_pct_high < 0]
+        print(f"Adaptive vs {control} ({len(paired)} queries with solved pairs)")
+        for label, group in [("Interval above zero", positive), ("Interval below zero", negative)]:
+            print("  ", label, "·", ", ".join(group["map"].map(plots.MAPS)) or "none")
+        print("   Intervals including zero ·", len(paired) - len(positive) - len(negative))
+    for row in strict[strict.variant == "adaptive"].itertuples():
+        if not row.activated_runs:
+            print(f"{plots.MAPS[row.map]} never used adaptive slack at the reference deadline.")
 
 
 def show_table(frame):
-    """Display a compact HTML table with no synthetic row index."""
+    """Render a compact, index-free notebook table."""
     from IPython.display import HTML, display
 
     with pd.option_context("display.max_colwidth", None):
-        display(HTML(frame.to_html(index=False, border=0, classes="dataframe")))
+        display(HTML(frame.to_html(index=False, border=0, classes="dataframe", na_rep="—")))
 
 
 def _execute(notebook):
-    # IPython's in-process display publisher captures actual rich outputs without
-    # a network service or a separately installed Jupyter kernel.
+    # Capturing rich outputs directly through IPython avoids network sockets
+    # and exercises exactly the cells a notebook reader would run.
     shell = InteractiveShell.instance()
     execution = 0
     for cell in notebook.cells:
@@ -557,9 +358,7 @@ def _execute(notebook):
                 nbformat.v4.new_output("stream", name="stdout", text=capture.stdout)
             )
         if capture.stderr:
-            cell.outputs.append(
-                nbformat.v4.new_output("stream", name="stderr", text=capture.stderr)
-            )
+            raise RuntimeError(f"Unexpected notebook stderr in cell {execution}: {capture.stderr}")
         for output in capture.outputs:
             cell.outputs.append(
                 nbformat.v4.new_output("display_data", data=output.data, metadata=output.metadata)
@@ -567,39 +366,43 @@ def _execute(notebook):
     nbformat.validate(notebook)
 
 
-def build_notebook(figures):
-    """Execute the notebook from exported artifacts and leave every analysis cell rerunnable."""
+def build_notebook():
+    """Generate an executable analysis with an opt-in RunStore regeneration step."""
     md, code = nbformat.v4.new_markdown_cell, nbformat.v4.new_code_cell
     cells = [
-        md(r"""# When does a looser search bound pay off?
-**AORRTC · Planning Algorithms · Duvan Mendoza**
+        md("""# Does a looser search bound improve AORRTC?
+**Duvan Mendoza · Planning Algorithms · Skoltech**
 
-Allowing a search to return a longer path can help if simplification saves more than the excess cost.
-This experiment measures both how often that happens and whether the best validated cost improves
-under the same budget.
+If a longer candidate can be shortened below the incumbent by shortcutting, allowing it into
+the search could be useful. We compare seven policies on the five fixed queries from notebooks
+01–03. These are separate experiments. Their costs have different meanings and are never pooled.
 
-**Primary comparison.** Compare adaptive bounds with strict batches to separate relaxation from
-tree restarts. Compare strict batches with the unbatched strict reference to measure the effect of
-batching itself. Every policy shares the initial unbounded search, exact edge costs, and simplifier.
-Only lower evaluated costs can replace the incumbent.
-
-| Policy | Search limit for a current best cost *C* |
+| Policy | Search bound given an incumbent of cost C |
 |---|---|
-| Original | *C*, without a batch cap |
-| Strict batches | *C*, at most 128 extension attempts per batch |
-| Fixed | (1 + ε) × *C*, with ε equal to 5%, 10% or 20% |
-| Stagnation | One batch at 1.10 × *C* after two stalled batches, then return to *C* |
-| Adaptive | *C* × [1 + 0.20 × min(1, *s*/5) × (1 − *f*)] |
+| Original | C, without a fixed restart cap |
+| Strict batches | C, with a cap of 128 extension attempts per refinement batch |
+| Fixed 5%, 10%, 20% | (1 + ε) × C for the stated ε |
+| Stagnation | 1.10 × C for one batch after two consecutive stalled batches |
+| Adaptive | C × [1 + 0.20 × min(s/5, 1) × (1 − f)] |
 
-Here *s* counts stalled batches and *f* is the fraction of time or work already spent.
-The last three policies use the same batch cap as the strict control. Each horizon has a separate run
-because its length enters the adaptive rule. All variants use the same path validation and deadline
-checks in this branch. The original label denotes the original search policy with those shared checks.
-Finite batches may restrict exploration. No asymptotic guarantee is assumed here."""),
-        md("""## 1. Experiment coverage
-The inputs are frozen exports of the project's RunStore. Running these cells only reads the exports.
-The configuration and source fingerprint identify the local implementation, including uncommitted changes."""),
+Here s counts stalled batches and f is the fraction of time or work already spent. Every variant
+except Original shares the same cap. The shared AORRTC* implementation keeps the initial search
+unbounded, evaluates the full objective and accepts only cheaper, validated paths by the deadline.
+An improvement can end a batch before the cap. We make no asymptotic claim for capped searches."""),
+        md("""## 1. Queries and run provenance
+
+For Moonwalker, cost is the distance on the lifted terrain. The slalom task charges piano rotation
+at weight 6. Panda uses table_pick request 2, integrating the tool twist at rotation weight 2.
+The maps are the team's shared benchmarks. Only the test seeds are held out. We use 20 seeds (100–119)
+per map and policy, paired across all seven policies. Each budget starts a fresh search.
+The main deadlines are 10 s for Moonwalker and the piano, and 12 s for Panda.
+
+The default reads the frozen RunStore records without running any planner. With the optional
+Panda assets installed, the opt-in commands below reuse cached runs or schedule missing ones.
+See experiments/README.md for the full execution protocol."""),
         code("""import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -612,245 +415,196 @@ if root.name == "notebooks":
 sys.path.insert(0, str(root))
 from scripts import analyze_relaxation as analysis
 
-folder = root / "results/frozen/relaxation"
-runs = analysis.load_runs(folder / "runs.csv")
-summary = analysis.summarize(runs)
+folder = root / "results/frozen/07_bound_relaxation"
+rerun = False
+if rerun:
+    env = dict(os.environ, OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", VECLIB_MAXIMUM_THREADS="1")
+    for script in ["run_bound_relaxation.py", "verify_relaxation_geometry.py", "analyze_relaxation.py"]:
+        subprocess.run([sys.executable, str(root / "scripts" / script)], cwd=root, check=True, env=env)
+
 manifest = json.loads((folder / "manifest.json").read_text())
+runs = analysis.load_runs(folder / "runs.csv")
+events = analysis.load_events(folder / "events.csv.gz", runs)
 print("Machine", manifest["machine"])
-print("Git revision(s)", runs.git_sha.unique().tolist(), "dirty =", runs.git_dirty.any())
-print("Source fingerprint", manifest["source_hash"])
-print("Complete export for selected stages", manifest["complete"])
-print("Shared settings", manifest["config"]["common"])
-analysis.show_table(analysis.design(runs))"""),
-        md("""The start and goal of each fixed query are shown below, rounded to three decimals.
-Coordinates use meters and radians. Full geometry and unrounded values are available in `queries.json`."""),
+print("Planner fingerprint", manifest["source_hash"])
+print("Base commits", runs.git_sha.unique().tolist(), "modified during development", runs.git_dirty.any())
+print("Shared parameters", manifest["config"]["common"])
+print("All stages", manifest["planned_rows"], "design rows and", manifest["unique_runs"], "unique runs")
+print("Test set", len(runs), "runs")
+analysis.show_table(runs.groupby(["map", "mode", "budget"]).agg(
+    policies=("variant", "nunique"), seeds=("seed", "nunique"), attempts=("run_id", "size"),
+    solved=("solved", "sum")).reset_index())"""),
+        md("""Coordinates below use metres and radians, rounded to three decimals. The files queries.json
+and manifest.json contain the unrounded configurations and the full design."""),
         code("""queries = json.loads((folder / "queries.json").read_text())
-analysis.show_table(analysis.query_table(queries))"""),
-        md("""## 2. Matched cost and solve rate
-Every run contributes to the solve-rate denominator. A deadline miss or invalid path is a failure.
-Cost medians use valid solutions only. For each query and seed solved by both methods,
-**savings = 100 × (1 − variant cost / strict-batch cost)**. Positive values favor the variant.
-A win or loss requires a difference above 10⁻⁸ percentage points. The paired counts show exactly
-how many comparisons were possible.
+analysis.show_table(pd.DataFrame([
+    {"Task": name, "Start": str([round(v, 3) for v in q["start"]]),
+     "Goal": str([round(v, 3) for v in q["goal"]])}
+    for name, q in queries.items()
+]))"""),
+        md("""## 2. Adaptive slack against both controls
 
-Brackets show 95% intervals. The percentile bootstrap resamples whole seeds 2,000 times, preserving
-their fixed queries and method pairs. Thus the intervals describe seed variation on the tested queries.
-Clopper–Pearson solve intervals are descriptive binomial intervals. Shared seeds and task heterogeneity
-limit their interpretation. Compare methods within the same environment and budget."""),
-        code("""focus = analysis.focus_rows(summary)
-print(analysis.setting(focus))
-print(analysis.findings(focus, manifest["complete"]))
-analysis.show_table(analysis.comparison(focus))"""),
-        md("""### Is switching from the original schedule worthwhile?
-The secondary comparison below pairs each adaptive run directly with the unbatched strict reference.
-This changes both the batch cap and the search bound. It measures the overall change a user
-would see when switching policies. All following sections return to the batched control."""),
-        code("""unbatched = analysis.load_runs(folder / "runs.csv", reference="original")
-switch = analysis.focus_rows(analysis.summarize(unbatched))
-analysis.show_table(analysis.comparison(switch[switch.variant == "adaptive"]))"""),
+The primary comparison holds the restart cap fixed. The second comparison with Original
+measures the combined change in slack and restarts. For pairs in which both searches solved,
+**savings = 100 × (1 − policy cost / reference cost)**. A positive value favors the tested policy.
+The summary uses the median of those paired values. A zero median can contain both wins and losses.
+
+Brackets show 95% percentile bootstrap intervals. Within each map and budget, 2,000 resamples
+of whole seed pairs preserve the matching. Intervals describe seed variability on these fixed
+queries. They do not account for multiple comparisons or different hardware loads. A dash
+indicates no jointly solved observations. An interval crossing zero leaves the direction uncertain."""),
+        code("""strict = analysis.summaries(runs, "strict")
+original = analysis.summaries(runs, "original")
+reference = strict[strict.stage == "reference"]
+reference_original = original[original.stage == "reference"]
+analysis.show_table(analysis.adaptive_comparison(reference, reference_original))
+display(Image(filename=str(folder / "savings.png"), width=960, alt="Paired median adaptive savings with bootstrap intervals for both controls."))
+analysis.findings(reference, reference_original)"""),
+        md("""## 3. Complete comparison by map
+
+The solve denominator includes every run. Failed or late paths contribute no finite final cost.
+Final-cost medians and their intervals below are conditional on success. Solve intervals are
+Clopper–Pearson binomial intervals. Savings use strict batches as the control. W/T/L counts
+wins, ties within 10⁻⁸ percentage points, and losses for jointly solved seeds."""),
+        code("analysis.show_table(analysis.comparison(reference))"),
+        md("""## 4. Progress during search
+
+At each of 101 checkpoints, the last accepted cost is carried forward. Every trial is included
+with infinite cost until its first accepted path. Only finite parts of the median and interquartile
+bands are drawn. No curve can rise as additional seeds solve. Work counts extension attempts,
+so equal work need not imply equal shortcut time. The three focal methods are shown below.
+The convergence table also reports all seven methods and the shortest configuration-space
+length found up to each checkpoint. That length can come from an earlier path."""),
+        code("""display(Image(filename=str(folder / "convergence.png"), width=980, alt="Median costs and interquartile bands by elapsed time on five queries."))
+display(Image(filename=str(folder / "convergence_work.png"), width=980, alt="Median costs and interquartile bands by extension attempts."))"""),
+        md("""## 5. Where did the budget go?
+
+An activation is a refinement batch that permitted slack. A conversion counts an over-bound
+raw candidate that yielded an accepted improvement after shortcutting. Such an improvement
+can still leave a method behind its control. First-solution time is conditional on success.
+Shortcut time includes unsuccessful attempts. The intervals in these columns use the same
+seed bootstrap as the final-cost table."""),
+        code("analysis.show_table(analysis.diagnostics(reference))"),
+        md("""Cost counters below show the mean ± sample standard deviation over the full budget
+for every trial, and separately up to the final accepted event for solved trials.
+An integration node is one objective quadrature evaluation. The piano cost has no integral."""),
+        code("""counts = analysis.accounting(runs[runs.stage == "reference"], events)
+analysis.show_table(analysis.counts_table(counts))"""),
+        md("""## 6. Other budgets
+
+The 0.1 s, 1 s and 1,000-extension comparisons are separate trials. The adaptive rule depends
+on the remaining allowance, so truncating a longer trajectory would answer a different question.
+The files summary.csv and vs_original.csv include every method at these limits."""),
+        code(
+            "analysis.show_table(analysis.adaptive_comparison(strict[strict.stage != 'reference'], original))"
+        ),
+        md("""## 7. Geometric sensitivity
+
+After planning, every reference-deadline final path was checked again without substituting an
+earlier path. The hill check uses exact line-to-circle distances and shorter integration panels.
+The piano check samples the rotating footprint eight times as densely. Panda uses four times the
+resolution on the same sphere model and doubles the objective quadrature order.
+These extra samples cannot certify continuous safety or account for Panda self-collision.
+Each savings column uses only pairs that passed on both sides. The previous sections retain
+the original scores, so any disagreement remains visible."""),
+        code("""checked = pd.read_csv(folder / "geometry_summary.csv")
+analysis.show_table(checked[["map","variant","attempted","solved","passed","rescored_median",
+                             "pairs","paired_saving_pct","original_pairs","vs_original_pct"]].round(4))
+print("Rejected by finer checks", int((checked.solved - checked.passed).sum()),
+      "out of", int(checked.solved.sum()), "returned paths")"""),
+        md("""## 8. Selected trajectories
+
+For visual inspection only, the figure shows the lowest original cost among passing paths for each
+of the three focal methods, which may come from different seeds. Endpoints use circles and diamonds.
+The piano trace is its center. The Panda trace projects the tool onto the tabletop. A projected
+overlap need not imply a collision. The table identifies the selected runs."""),
+        code("""display(Image(filename=str(folder / "paths.png"), width=980, alt="Lowest-cost passing paths for the three focal schedules on the five tasks."))
+analysis.show_table(pd.read_csv(folder / "plotted_paths.csv").round(5))"""),
+        md("""## 9. Development sensitivity
+
+The exploratory grid varies maximum slack and the number of stalled batches needed to reach it.
+Each setting uses five development seeds (0–4) on mountain and slalom, capped at 1,000 extensions.
+The integration pilot crosses all four planar maps with 1,000, 3,000 and 10,000 extensions
+and seeds 0–2. Six grid rows reuse pilot runs at ε = 0.20 and saturation 5 on mountain and
+slalom. Neither development stage
+enters the test comparisons. These small samples cannot establish a generally optimal setting."""),
+        code("""grid = pd.read_csv(folder / "sensitivity.csv")
+analysis.show_table(analysis.sensitivity(grid).round(4))"""),
     ]
-    if "cost_distributions" in figures:
-        cells.extend(
-            [
-                md("""Boxes span the middle half of solved costs. Whiskers extend to points within 1.5 interquartile
-ranges and the remaining points are shown individually. Parentheses give the number of solved runs."""),
-                code(
-                    'display(Image(filename=str(folder / "cost_distributions.png"), width=980, alt="Final path cost distributions for seven policies in four environments."))'
-                ),
-            ]
-        )
-    if "convergence" in figures:
-        cells.extend(
-            [
-                md("""## 3. Progress within a run
-The curves sample the latest accepted improvement at 100 checkpoints within the displayed budget.
-Each line is the median across runs already solved at that checkpoint. Bands span the middle 50%.
-The set of solved runs can change, so the median may rise even when individual costs only fall.
-The figure includes one representative fixed policy. Per-checkpoint denominators are in `convergence.csv`."""),
-                code(
-                    'display(Image(filename=str(folder / "convergence.png"), width=980, alt="Median accepted cost over one second with interquartile bands by task."))'
-                ),
-            ]
-        )
-    cells.extend(
-        [
-            md("""## 4. What happened during refinement?
-An activation is a batch with a relaxed bound. A conversion occurs when simplification turns an
-over-bound raw candidate into a strict improvement. A dash means no such candidates appeared.
-Timing and collision counts are medians. First-solution time is conditional on success.
-Shortcut time includes simplification across the full run."""),
-            code("analysis.show_table(analysis.diagnostics(focus))"),
-        ]
-    )
-    if "paths" in figures:
-        cells.extend(
-            [
-                md("""### Matched paths
-Dots mark the start and diamonds the goal. The SE(2) plot shows the center of the rotating rectangle.
-These examples use a fixed query and seed for illustration. A label flags any path that failed
-the finer check in section 7. The tables aggregate all available seeds."""),
-                code(
-                    'display(Image(filename=str(folder / "paths.png"), width=980, alt="Matched paths around the hill and the L-shaped corner for query 0, seed 100."))'
-                ),
-            ]
-        )
-    if "sensitivity" in figures:
-        cells.extend(
-            [
-                md("""## 5. Adaptive sensitivity on development queries
-This exploratory grid varies the maximum relaxation and the number of stalled batches to reach it.
-Each panel uses its own color scale. Cells show median cost among valid runs. Lower is better.
-The grid covers one query per environment. Its 95% intervals are in `sensitivity_summary.csv`.
-The grid cannot establish a generally optimal parameter setting.
-A setting shared with the main pilot can reuse the same RunStore records."""),
-                code("""sweep = pd.read_csv(folder / "sensitivity.csv")
-print("Query IDs", sorted(sweep["query"].unique().tolist()), "seeds", sorted(sweep.seed.unique().tolist()))
-print("Solved", int(sweep.solved.sum()), "of", len(sweep))
-display(Image(filename=str(folder / "sensitivity.png"), width=980, alt="Median cost for nine adaptive settings on Moonwalker and the piano task."))"""),
-            ]
-        )
-    cells.extend(
-        [
-            md("""## 6. Other budgets and interpretation
-Check whether the direction of the adaptive effect changes between development and held-out queries
-or between time and work limits. A work budget counts extensions. It does not fix simplification or
-collision-checking time. Wall-clock scores depend on the machine and concurrent workload.
-Intervals that straddle zero leave the direction uncertain. Comparisons are descriptive across several
-policies and environments. A high conversion count alone cannot show that the extra searches paid off.
-
-The table below keeps only the adaptive policy, paired against strict batches at every budget.
-The full seven-policy breakdown is in `summary.csv`."""),
-            code("""adaptive = summary[summary.variant == "adaptive"]
-compact = analysis.comparison(adaptive)
-compact.insert(0, "Split", adaptive.split.tolist())
-compact.insert(1, "Limit", [f"{r.budget:g} s" if r.mode == "time" else f"{r.budget:,.0f} ext." for r in adaptive.itertuples()])
-analysis.show_table(compact.drop(columns=["Method"]))"""),
-        ]
-    )
-    if (OUT / "geometry_summary.csv").exists() and (OUT / "panda_endpoints.csv").exists():
-        cells.extend(
-            [
-                md("""## 7. Geometry checks after the experiment
-The tables above use the repository's original geometry and cost resolution. For the one-second
-test we also rechecked the last path from every solved run, with no replanning or fallback to an earlier path.
-Moonwalker uses 32-point quadrature on panels of at most 0.125 m, checked against 0.25 m panels.
-The piano check samples the rotating rectangle eight times as densely. PointMaze uses exact line
-distance to every wall rectangle. Panda adds midpoints to the sphere model's collision checks.
-The sampled checks cannot certify continuous collision freedom. Positive savings favor the method
-over strict batches among pairs passing both checks. The last two columns repeat the comparison
-against the unbatched original. Each reference has its own set of passing pairs."""),
-                code("""checked = pd.read_csv(folder / "geometry_summary.csv")
-analysis.show_table(checked[["environment", "variant", "attempted", "solved", "passed", "rescored_median",
-                             "pairs", "paired_saving_pct", "original_pairs", "vs_original_pct"]].round(4))
-print("Maximum terrain panel discrepancy", checked.max_panel_difference.max())"""),
-                md("""The endpoint screen covers 100 requests in each of four Panda families. The existing
-sphere backend rejected every goal in bookshelf_small and table_pick. The held-out test therefore
-uses box 2 and cage 3 and 4. These are three requests within two families. Excluded requests do
-not enter solve rates, and this subset does not reproduce the full manipulation benchmark."""),
-                code("""screen = pd.read_csv(folder / "panda_endpoints.csv")
-analysis.show_table(screen.groupby("family")[["valid_start", "valid_goal", "both_valid"]].sum().reset_index())"""),
-                md("""## 8. Decision for the tested budgets
-The matched control measures what relaxation adds after imposing restarts. The original reference
-measures whether the whole change pays off. An interval containing zero leaves the direction
-uncertain. Results apply to these queries and this machine. A longer budget would be needed to
-study policies that rarely reach refinement."""),
-                code("analysis.recommendation(focus, switch, checked)"),
-            ]
-        )
-    if (OUT / "panda_work/geometry_summary.csv").exists():
-        cells.extend(
-            [
-                md("""## 9. Exploratory follow-up on Panda
-The one-second experiment ended before adaptive slack activated. To test whether refinement
-would occur given more work, we then compared three policies with a cap of 1,000 extension attempts.
-The three requests and seeds 100–119 are the same. This follow-up was chosen after seeing
-the initial results. Its 180 runs are separate from the main study. The first table uses
-strict batches as the control. The final table applies the denser geometry check.
-
-The cap is an upper limit. A search stops early with `sampling_stalled` if it finds no usable sample
-in 1,000 draws and makes no extension progress. Such a run retains any earlier solution.
-The `timeout` status here indicates exhaustion of the extension allowance."""),
-                code("""supplement = folder / "panda_work"
-panda_runs = analysis.load_runs(supplement / "runs.csv")
-panda = analysis.summarize(panda_runs)
-analysis.show_table(analysis.comparison(panda))
-analysis.show_table(analysis.diagnostics(panda))
-stops = pd.crosstab(panda_runs.variant, panda_runs.status)
-stops["Median extensions"] = panda_runs.groupby("variant").iterations.median()
-analysis.show_table(stops.reset_index())
-analysis.show_table(pd.read_csv(supplement / "geometry_summary.csv").round(4))"""),
-            ]
-        )
-    notebook = nbformat.v4.new_notebook(
+    # Stable IDs keep diffs focused on changes to the protocol.
+    for index, cell in enumerate(cells):
+        cell["id"] = f"bound-study-{index:02d}"
+    return nbformat.v4.new_notebook(
         cells=cells,
         metadata={
             "kernelspec": {"name": "python3", "language": "python", "display_name": "Python 3"}
         },
     )
-    _execute(notebook)
-    nbformat.write(notebook, ROOT / "notebooks/05_bound_relaxation.ipynb")
-    _reading_copy(notebook)
 
 
-def _reading_copy(notebook):
-    """Make a local, script-free HTML copy with embedded plots and alternative text."""
+def _reading_copy(notebook, destination):
     from bs4 import BeautifulSoup
     from nbconvert import HTMLExporter
 
     html, _ = HTMLExporter(template_name="classic", exclude_input=True).from_notebook_node(notebook)
     page = BeautifulSoup(html, "html.parser")
-    # The static tables and images need none of the template's JS libraries.
     for tag in page.select("script, link[rel=stylesheet]"):
         tag.decompose()
     title = page.title
     if title is not None:
-        title.string = "AORRTC cost bounds | Duvan Mendoza"
-    destination = ROOT / "results/runs/Duvan_Mendoza_AORRTC.html"
+        title.string = "AORRTC cost bounds on shared tasks | Duvan Mendoza"
     destination.parent.mkdir(exist_ok=True, parents=True)
     destination.write_text(str(page), encoding="utf-8")
 
 
-def main():
-    """Compute tables and render figures from a complete or partial RunStore export."""
-    data = load_runs(OUT / "runs.csv")
-    manifest = json.loads((OUT / "manifest.json").read_text())
-    if manifest["main_runs"] != len(data) or set(data.source_hash) != {manifest["source_hash"]}:
-        raise ValueError("Run table and manifest disagree. Export a consistent snapshot first.")
-    summary = summarize(data)
-    summary.to_csv(OUT / "summary.csv", index=False)
-    unbatched = summarize(load_runs(OUT / "runs.csv", reference="original"))
-    unbatched.to_csv(OUT / "vs_original.csv", index=False)
-    supplement = OUT / "panda_work"
-    if (supplement / "runs.csv").exists():
-        for reference, filename in [("strict", "summary.csv"), ("original", "vs_original.csv")]:
-            runs = load_runs(supplement / "runs.csv", reference=reference)
-            if set(runs.source_hash) != {manifest["source_hash"]}:
-                raise ValueError("The Panda follow-up uses a different planner revision")
-            summarize(runs).to_csv(supplement / filename, index=False)
-    selected = focus_rows(data)
-    plt.rcParams.update(
-        {
-            "axes.spines.top": False,
-            "axes.spines.right": False,
-            "axes.titleweight": "bold",
-            "axes.titlecolor": "#17324d",
-            "axes.edgecolor": "#a4b1bf",
-            "axes.labelcolor": "#435567",
-            "text.color": "#17324d",
-            "xtick.color": "#435567",
-            "ytick.color": "#435567",
-        }
+def export(folder: Path) -> None:
+    """Regenerate tables and figures once all runs and geometric checks are available."""
+    manifest = json.loads((folder / "manifest.json").read_text())
+    if not manifest["complete"] or not (folder / "geometry_summary.csv").exists():
+        raise ValueError("Run the complete experiment and geometry audit before publishing")
+    runs = load_runs(folder / "runs.csv")
+    if set(runs.source_hash) != {manifest["source_hash"]}:
+        raise ValueError("Frozen runs and manifest disagree")
+    events = load_events(folder / "events.csv.gz", runs)
+    reference = runs[runs.stage == "reference"]
+    tables = {
+        "summary": summaries(runs),
+        "vs_original": summaries(runs, "original"),
+        "accounting": accounting(runs, events),
+        "convergence": convergence(runs, events),
+        "sensitivity_summary": sensitivity(pd.read_csv(folder / "sensitivity.csv")),
+    }
+    folders = {}
+    for map_name in reference["map"].unique():
+        task = {"slalom": "piano", "table_pick": "panda"}.get(map_name, "moonwalker")
+        subdir = folder.parent / f"{task}_bound_relaxation_{map_name}"
+        subdir.mkdir(exist_ok=True, parents=True)
+        folders[map_name] = subdir
+    for name, table in tables.items():
+        table.to_csv(folder / f"{name}.csv", index=False)
+        for map_name, subdir in folders.items():
+            subset = table[table["map"] == map_name]
+            if not subset.empty and name != "convergence":
+                subset.to_csv(subdir / f"{name}.csv", index=False)
+    plots.map_overview(folder)
+    plots.savings(tables["summary"], tables["vs_original"], folder)
+    plots.convergence(tables["convergence"], folder, folders)
+    plots.trajectories(reference, folder, folders)
+    print(
+        f"Analysis used {len(runs)} test runs, including {len(reference)} at the reference deadline"
     )
-    figures = {"cost_distributions"}
-    boxplots(selected, OUT)
-    if convergence(selected, OUT):
-        figures.add("convergence")
-    if heatmap(OUT):
-        figures.add("sensitivity")
-    if trajectories(selected, OUT):
-        figures.add("paths")
-    build_notebook(figures)
-    print(f"Analyzed {len(data)} runs / {len(summary)} cells. Figures: {sorted(figures)}")
+
+
+def main():
+    """Publish frozen assets and a readable HTML copy after exercising all notebook cells."""
+    export(OUT)
+    notebook = build_notebook()
+    nbformat.validate(notebook)
+    # Keep outputs in the offline HTML and the frozen folders, as required by
+    # the team's notebook protocol. The committed notebook stays executable.
+    nbformat.write(notebook, ROOT / "notebooks/07_bound_relaxation.ipynb")
+    _execute(notebook)
+    _reading_copy(notebook, ROOT / "results/runs/Duvan_Mendoza_AORRTC_07.html")
 
 
 if __name__ == "__main__":

@@ -39,3 +39,11 @@ protocol.
 Keep this script as the single source of truth for notebook content: editing a
 generated notebook directly is fine for exploration, but changes should be
 ported back here before the next rebuild.
+
+### Cost-bound comparison
+
+The [reproduction guide](../experiments/README.md) lists the stages in order.
+`run_bound_relaxation.py` executes and resumes jobs. `check_relaxation.py`
+verifies their records and deterministic replays. `verify_relaxation_geometry.py`
+checks final trajectories. `analyze_relaxation.py` rebuilds notebook 07 and
+the figures. `build_bound_report.py` derives the LaTeX tables from these exports.

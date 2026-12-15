@@ -1,0 +1,16 @@
+environment,map,variant,run_id,seed,final_cost
+panda,table_pick,strict,fdbe26790ff0dbe2,104,5.394270677876388
+panda,table_pick,original,8d69b9447d8caf5d,101,5.4766768538697415
+panda,table_pick,adaptive,7d64b35ddde698a5,106,5.921155971476396
+se2,slalom,original,edb095c92130757c,105,11.144349470091154
+se2,slalom,strict,0fa282c49f7a9637,118,13.264921113364084
+se2,slalom,adaptive,76241f698afa50c8,118,13.264921113364084
+moonwalker,mountain,original,a341c926d375b414,112,13.63362662723636
+moonwalker,mountain,strict,fece1dc2979a350b,113,14.013530240072111
+moonwalker,mountain,adaptive,f5e34640e7e36c6f,119,14.105133585137864
+moonwalker,serpentine,original,0aa86e784e9fa4df,111,14.363454112124694
+moonwalker,labyrinth,original,e828d9268dde6476,108,14.368378776979718
+moonwalker,labyrinth,strict,35aef5632eff96f7,103,14.686685087460468
+moonwalker,labyrinth,adaptive,89be33f6d8e097e2,101,14.714956887737886
+moonwalker,serpentine,strict,62e6c9d5aea4db82,119,14.996762047400445
+moonwalker,serpentine,adaptive,d8f1bd67852327e3,104,15.033508053267127

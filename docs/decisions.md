@@ -338,3 +338,31 @@ the old ad-hoc moonwalker/piano map constructions were removed, and the study
 animations now use the saved `mountain` and `slalom` maps from the latest
 `data/` definitions. The generated study cache is git-ignored; the member's
 final report is left for that member to write.
+
+## 2026-12-15 — Cost-bound relaxation on the shared AORRTCStar
+
+Notebook 07 replaces the earlier four-environment pilot on Duvan. It uses
+the maps and objective parameters in notebooks 01–03, including the corrected
+Panda cylinders. Earlier results and the PointMaze study remain at `1f63d6a`.
+The original label denotes the uncapped strict schedule on this branch.
+All arms use this revision's validation and deadline guards. AORRTC now
+checks each candidate improvement before recording it. Validation counts
+toward time. A late or incomplete shortcut cannot replace a complete solution.
+
+A bounded batch restarts after at most 128 extension attempts, including
+CONNECT, and ends early after improvement. A strict batched control isolates
+relaxation from this cap. Fixed bounds allow 5%, 10% or 20% slack. After
+two stalled batches the pulse policy permits 10% slack for one batch.
+Adaptive slack is 0.20 × min(stalls / 5, 1) × (1 − spent fraction).
+All retain only strictly lower costs. The stopping bound uses the objective
+heuristic because Panda joint distance need not bound end-effector cost.
+A sampling loop with no extension progress can end a run early. No asymptotic
+guarantee is claimed for finite batches.
+
+The [experiment guide](../experiments/README.md) separates deadline outcomes,
+deterministic work replays and post-hoc geometry checks. A failed geometry
+check stays visible without substituting a previous path. The Python-only
+comparison excludes OMPL. The optional OMPL smoke test uses 30 unsimplified
+first paths per implementation to avoid comparing one simplified path to a
+single raw one. It retains the 20% tolerance and does not establish full
+fixed-work parity.

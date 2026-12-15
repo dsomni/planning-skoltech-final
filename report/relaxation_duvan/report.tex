@@ -1,0 +1,148 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=20mm,headheight=14pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,booktabs,array,microtype,graphicx,xcolor,titlesec,fancyhdr}
+\definecolor{ink}{HTML}{203447}\definecolor{pale}{HTML}{F0F4F6}
+\titleformat{\section}{\Large\bfseries\color{ink}}{}{0pt}{}
+\titleformat{\subsection}{\normalsize\bfseries\color{ink}}{}{0pt}{}
+\titlespacing*{\section}{0pt}{5pt}{8pt}
+\titlespacing*{\subsection}{0pt}{8pt}{4pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{4pt}\setlength{\emergencystretch}{2em}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{Duvan Mendoza}\fancyhead[R]{Planning Algorithms \enspace / \enspace Final project}\fancyfoot[C]{\thepage}
+\newcommand{\finding}[1]{\par\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep}{\textbf{Finding.} #1}}\par}
+\newcommand{\note}[1]{\par{\small #1\par}}
+\newcommand{\astar}{AORRTC$^{*}$}
+\graphicspath{{figs/}{../../results/frozen/07_bound_relaxation/}}
+\newcommand{\plotrow}[2][1]{\par\smallskip{\centering\includegraphics[width=#1\linewidth]{#2.png}\par}\smallskip}
+\input{tables.tex}
+\begin{document}
+\begin{center}{\LARGE\bfseries Relaxing the cost bound in \astar}\\[6pt]
+{\large Duvan Mendoza}\\[2pt]
+Skoltech \enspace$\cdot$\enspace Planning Algorithms \enspace$\cdot$\enspace December 2026\end{center}
+
+\subsection*{Problem statement}
+An anytime motion planner keeps searching after it finds a feasible path. A strict cost bound can reject a detour that would become useful after shortcutting. I tested whether admitting such detours reduces the final cost within the same planning budget.
+
+\section*{1. Five tasks from the shared benchmark}
+\textit{When is a longer candidate worth the time needed to simplify it?}
+
+I extended the team's \astar{} implementation with a rule that relaxes the bound after unsuccessful searches. I compared it with two strict controls, three fixed allowances and a temporary pulse. Every policy used the same first search, objective, collision checks and acceptance rule.
+\finding{The original schedule had the lowest median cost on all five tasks. Switching to adaptive search raised paired cost most on Slalom, by 30.58\%. Much of this gap was already present with strict batches.}
+\plotrow{maps}
+\note{The four planar maps span 10 m per side. Green circles mark starts and orange diamonds mark goals. Darker blue indicates higher terrain. Grey shapes are obstacles. Slalom also shows the piano at its initial and final poses.}
+
+\subsection*{What does a cheaper path mean?}
+\begin{center}\small\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{@{}p{31mm}p{112mm}r@{}}\toprule
+Task & Objective and reference query & Limit\\\midrule
+Moonwalker & Surface length over Gaussian hills on Mountain, Serpentine and Labyrinth. Height changes can make a short horizontal path expensive. & 10 s\\
+SE(2) piano & Moving a rectangle through Slalom. Rotation has weight 6 in the cost and weight 1 in the lower bound. & 10 s\\
+Panda & MotionBenchMaker \texttt{table\_pick}, request 2. Integrate translation and angular motion of the end effector with rotation weight 2. & 12 s\\
+\bottomrule\end{tabular}\end{center}
+The queries follow notebooks 01--03. Moonwalker uses the same endpoints on three maps. Each task has its own cost scale, so I compare methods within rows.
+
+\subsection*{What changed since the first pilot?}
+The team removed PointMaze and corrected Panda's cylinder dimensions. I reran all experiments and screened 700 Panda requests. Only \texttt{table\_pick} 41 failed the endpoint check. Request 2 passed.
+
+\clearpage
+\section*{2. Separating relaxation from restarts}
+\textit{Does the extra search allowance help when both planners use the same restart limit?}
+
+Let $C$ be the lowest validated cost so far. A refinement search allows a candidate cost up to $B=(1+\varepsilon)C$. The planner may simplify a candidate above $C$, but only a complete path with a strictly lower validated cost can replace the incumbent. It must reach both endpoints and pass validation within the budget.
+
+\subsection*{Seven policies on one planner}
+\begin{center}\small\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{@{}p{36mm}p{119mm}@{}}\toprule
+Policy & Refinement rule after the first path \\\midrule
+Original & Strict bound $B=C$. No forced cap on an individual search.\\
+Strict batches & Same bound. Restart both trees after at most 128 extension attempts.\\
+Fixed 5\%, 10\%, 20\% & Three policies with a constant allowance and the same batch cap.\\
+Stagnation & After two batches without improvement, allow 10\% for one batch. Resume strict search after the pulse.\\
+Adaptive & Increase the allowance with consecutive stalls, cap it at 20\%, and reduce it as the budget runs out.\\
+\bottomrule\end{tabular}\end{center}
+
+An improvement immediately tightens the next bound. The batch limit counts the greedy connection steps as well as ordinary extensions. For $s$ consecutive unsuccessful batches and fraction $f$ of the total budget already used, my adaptive rule is
+\[
+  \varepsilon(s,f)=0.20\,\min\{1,s/5\}\,(1-f).
+\]
+For example, after two stalls with half the budget left, a path of cost 10 allows a search up to 10.4. The simplified path must still cost less than 10. An improvement resets $s$ to zero.
+
+\subsection*{How the runs were matched}
+Original denotes the uncapped schedule with the same validation and deadline guards as every other policy. The main comparison uses adaptive versus strict batches. Comparing adaptive against Original instead measures the joint effect of relaxation and the restart cap. I held the range at 0.5 and allowed up to 150 shortcut iterations. All settings used rejection sampling and the team's cost estimator. No test result selected a parameter.
+\begin{center}\small\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}lrlr@{}}\toprule
+Experiment & Seeds & Budget per run & Rows \\\midrule
+Reference, all five tasks & 20 & 10 or 12 seconds & 700\\
+Short deadlines, all five tasks & 20 & 0.1 and 1 second & 1,400\\
+Fixed work, all five tasks & 20 & 1,000 extensions & 700\\
+Pilot, four planar tasks & 3 & 1,000, 3,000 and 10,000 extensions & 252\\
+Adaptive grid, Mountain and Slalom & 5 & 1,000 extensions, nine settings & 90\\
+\bottomrule\end{tabular}\end{center}
+\note{Six grid cells reuse matching pilot runs. The 3,142 rows represent \RunTotal{} unique trials. Pilot and grid seeds were 0--2 and 0--4. The comparison used seeds 100--119. Evaluation seeds are separate from the development seeds on these fixed maps.}
+
+\finding{The first solutions agreed across all \PairsChecked{} groups with a work limit. Replaying \ReplayCount{} runs from empty caches reproduced their accepted costs and extension counts. Timing depends on load with \Workers{} workers sharing one machine.}
+
+\clearpage
+\section*{3. Cost at the reference deadline}
+\textit{Which schedule would we choose if the planner had to stop at 10 or 12 seconds?}
+
+\subsection*{Final cost across all 20 seeds}
+\begin{center}\small\renewcommand{\arraystretch}{1.14}\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrrrr@{}}\toprule
+Task & Original & Strict & 5\% & 10\% & 20\% & Pulse & Adaptive\\\midrule
+\CostRows
+\bottomrule\end{tabular}\end{center}
+\note{Lower costs are better. Each cell is the median across all trials for one policy. A trial without an accepted solution counts as $+\infty$. Strict denotes strict batches. The three percentages denote fixed allowances.}
+Original beat adaptive in all 80 planar pairs. On Panda, Original won 10 pairs, tied six and lost four. On Slalom, imposing the 128-attempt cap while keeping the bound strict raised paired cost by a median of 32.03\% relative to Original. This comparison isolates the cap at one particular batch size.
+\subsection*{What changes for the same query and seed?}
+For a pair solved by both methods, savings equal $100(1-C_{\rm adaptive}/C_{\rm control})$. A positive value favors adaptive. Taking the median of these paired percentages can produce a different ranking from comparing two marginal medians.
+\plotrow{savings}
+\begin{center}\small\renewcommand{\arraystretch}{1.14}\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Task & Solved & vs.\ Strict (\%) & vs.\ Original (\%) & W/T/L & $p_{\rm adj}$\\\midrule
+\EffectRows
+\bottomrule\end{tabular}\end{center}
+\note{Solved refers to adaptive. Brackets give 95\% percentile intervals from 2,000 paired seed resamples per task. Wins, ties and losses compare adaptive with strict batches. Differences within $10^{-8}$ percentage points count as ties. The last column gives a supplementary two-sided sign test on non-ties, with Holm correction across the five primary comparisons. The intervals themselves are unadjusted.}
+\finding{On Serpentine, adaptive lost 14 of 20 pairs against strict batches. Its median saving was $-0.87\%$, the only interval against this control to exclude zero. The sign test uses only win and loss counts. After adjustment, none of the five tests rejected equal win probabilities at 5\%.}
+
+\clearpage
+\section*{4. Progress during the search}
+\textit{Do extra candidate paths translate into better solutions before the planner stops?}
+\plotrow[0.91]{convergence}
+\note{Unsolved trials carry infinite cost. A quantile appears once enough seeds have a solution.}
+\subsection*{When did adaptive search use the extra allowance?}
+\begin{center}\small\renewcommand{\arraystretch}{1.10}\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Task & Active runs & Relaxed batches & Candidates & Improvements & Shortcut s\\\midrule
+\MechanismRows
+\bottomrule\end{tabular}\end{center}
+\note{Counts sum over 20 runs. Candidates exceeded the best cost by more than $10^{-9}$ before simplification. Improvements beat it afterwards. Shortcut time is the median per run across all candidates.}
+On Mountain, only 95 of 11,346 over-bound paths became improvements (0.84\%). Slalom converted seven of eight, yet the median saving against strict batches was zero.
+\subsection*{Short deadlines and equal work}
+\begin{center}\small\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Task & 0.1 s & 1 s & Reference & 1,000 extensions\\\midrule
+\BudgetRows
+\bottomrule\end{tabular}\end{center}
+\note{Median adaptive savings (\%) against strict batches, with jointly solved pairs in parentheses. Each horizon needs its own run because the allowance depends on the remaining budget.}
+At 0.1 s, no policy solved Panda (0/140), and Slalom returned 129 paths in 140 runs. At 1 s, all 700 runs across the five tasks returned paths.
+
+\clearpage
+\section*{5. Would the paths pass a finer check?}
+\textit{How much do the conclusions depend on collision sampling and numerical integration?}
+\plotrow[0.90]{paths}
+\note{Each line shows the least expensive passing path for that method. Seeds can differ.}
+
+\subsection*{Rechecking the last path, without replanning}
+I checked terrain segments against circular obstacles and recomputed surface lengths on panels of at most 0.125 m. I sampled the piano footprint eight times as densely and the Panda model four times as densely. For Panda I doubled the integration order from 16 to 32 nodes. A rejected path receives no replacement from an earlier event.
+\begin{center}\small\renewcommand{\arraystretch}{1.12}\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+Task & Returned & Passed & Adaptive & Pairs & vs.\ Strict & vs.\ Original\\\midrule
+\CheckRows
+\bottomrule\end{tabular}\end{center}
+\note{Returned and Passed cover all seven methods. Adaptive reports passes out of 20 attempts. Pairs counts joint passes against strict batches. Each percentage uses the valid pairs for its own control.}
+\finding{Only \PassTotal{} of \SolvedTotal{} paths passed. The finer check rejected 12 on Slalom and one on Panda. On Slalom, 17 of 20 Original paths passed versus 19 for adaptive. The 16 pairs that passed both checks still favoured Original. On Panda, the median gap fell to zero across 19 pairs.}
+\subsection*{Recommendation and scope}
+Keep Original for cost on these queries. Tighten collision checks and test other batch sizes on new queries. Sampling cannot certify continuous validity, and Panda omits self-collisions. Machine load across the two sessions may affect timed results.
+\note{Reproduction. The study uses Python 3.13.5 on macOS 26.5.2, Apple silicon, 12 logical CPUs. See notebook 07 and the experiment instructions in the repository. The shared benchmark is based on T. S. Wilson et al., \emph{Almost-Surely Asymptotically Optimal Planning with RRT-Connect}, IEEE RA-L, 2025.}
+\end{document}

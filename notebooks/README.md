@@ -4,8 +4,7 @@ Three executed cost experiments (Moonwalker, SE(2) piano, Panda), two map
 construction notebooks (Moonwalker and piano), and the three-part AORRTC
 study (explanation, Panda ablation, moonwalker comparison). Each experiment
 notebook contains its query set, results tables, anytime curves, and
-environment visualisations. Outputs are committed so the deliverable can be
-read without rerunning anything.
+environment visualisations. The bound study also provides a standalone PDF and portable CSV results.
 
 | Notebook | Task | Required extras |
 |---|---|---|
@@ -17,6 +16,7 @@ read without rerunning anything.
 | `04_aorrtc_understanding.ipynb` | Study-local AORRTC reference implementation explained and checked step by step (2-D `discs`, Panda `box/1`, and the study animations) | `viz3d` + MBM data |
 | `05_panda_ablation.ipynb` | Panda ablation of the shared AORRTC switches `sampler`, `resample`, `metric_alpha` and `simplify` on 15 problems, 10 seeds, 10 s per run | `viz3d` + MBM data |
 | `06_moonwalker_comparison.ipynb` | The six team planners and four shared-AORRTC configurations on `mountain`, `serpentine` and `labyrinth`, 20 seeds, 10 s per run | `ompl` + MBM data |
+| [07_bound_relaxation.ipynb](07_bound_relaxation.ipynb) | Seven AORRTC* bound policies on the same tasks as notebooks 01–03. See the [PDF](../report/relaxation_duvan/report.pdf) and [instructions](../experiments/README.md). | Saved tables for analysis, MBM data for geometry and trajectory plots |
 
 ## Run
 

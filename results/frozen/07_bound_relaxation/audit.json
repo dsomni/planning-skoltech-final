@@ -1,0 +1,21 @@
+{
+  "source_hash": "2edf17357d7cf0e7",
+  "unique_runs": 3136,
+  "design_rows": 3142,
+  "main_rows": 3052,
+  "sensitivity_rows": 90,
+  "reused": 6,
+  "stage_rows": {
+    "pilot": 252,
+    "reference": 700,
+    "sensitivity": 90,
+    "short": 1400,
+    "work": 700
+  },
+  "events": 13179,
+  "paired_work_groups": 136,
+  "reference_paths": 700,
+  "invalid_primary_paths": 0,
+  "late_events": 0,
+  "work_traces_replayed": 35
+}
