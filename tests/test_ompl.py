@@ -55,3 +55,27 @@ def test_aorttc_matches_ompl_on_flat_with_obstacle() -> None:
     # The terrain proposal's exact-cost patch and OMPL's implementation should
     # converge to the same neighbourhood on a Euclidean task.
     assert abs(ours.best_cost - ompl.best_cost) / ompl.best_cost < 0.05
+
+
+@pytest.mark.skipif(not _ompl_available(), reason="ompl extra not installed")
+def test_ompl_aorttc_i_records_only_the_final_path() -> None:
+    from planbench.planners import AORRTCI
+
+    task = make_moonwalker_task(flat=False, obstacles=((0.0, 0.0, 0.6),))
+    result = AORRTCI(task, seed=0, range=0.5).solve(Budget(max_time=0.5))
+    assert result.solved
+    assert result.planner_name == "aorttc-i"
+    # The binding exposes no intermediate-solution callback, so the adapter
+    # has only the final path.
+    assert len(result.events) == 1
+
+
+@pytest.mark.skipif(not _ompl_available(), reason="ompl extra not installed")
+def test_ompl_rrtconnect_i_records_only_the_final_path() -> None:
+    from planbench.planners import RRTConnectI
+
+    task = make_moonwalker_task(flat=False, obstacles=((0.0, 0.0, 0.6),))
+    result = RRTConnectI(task, seed=0, range=0.5).solve(Budget(max_time=1.0))
+    assert result.solved
+    assert result.planner_name == "rrt-connect-i"
+    assert len(result.events) == 1

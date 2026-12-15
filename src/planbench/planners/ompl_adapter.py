@@ -41,12 +41,20 @@ class OMPLPlanner(Planner):
         *,
         planner: str = "rrtconnect",
         range: float = 0.5,
+        validity_resolution: float = 1e-4,
     ) -> None:
         if planner not in _PLANNERS:
             raise ValueError(f"unknown OMPL planner {planner!r}; choose from {sorted(_PLANNERS)}")
-        super().__init__(task, seed=seed, planner=planner, range=range)
+        super().__init__(
+            task,
+            seed=seed,
+            planner=planner,
+            range=range,
+            validity_resolution=validity_resolution,
+        )
         self.planner = planner
         self.range = float(range)
+        self.validity_resolution = float(validity_resolution)
         self.name = f"ompl-{planner}"
 
     def _make_setup(self, ompl_base: Any, ompl_geometric: Any) -> tuple[Any, Any]:
@@ -78,6 +86,12 @@ class OMPLPlanner(Planner):
                 planner_ref._collision_checks += 1
                 return space.is_valid(planner_ref._to_array(state))
 
+        # OMPL's default state-validity-checking resolution can miss a path
+        # that grazes a curved obstacle between samples. A finer check keeps
+        # the planner from returning a path that our independent exact
+        # validator rejects.
+        if self.validity_resolution > 0.0:
+            setup.getSpaceInformation().setStateValidityCheckingResolution(self.validity_resolution)
         checker = Checker(setup.getSpaceInformation())
         setup.setStateValidityChecker(checker)
         return setup, ss_space
@@ -134,6 +148,72 @@ class OMPLPlanner(Planner):
             path = setup.getSolutionPath()
             states = path.getStates()
             array = np.asarray([self._to_array(state) for state in states], dtype=float)
+            # OMPL's RRTConnect reports an approximate solution on timeout:
+            # the start-tree path to the state closest to the goal, which is
+            # not a complete path. Only emit when the returned polyline really
+            # reaches the task query; an approximate prefix would fail the
+            # independent validator and must not be counted as a solution.
+            space = self.task.space
+            if (
+                len(array) == 0
+                or space.distance(array[0], self.task.start) > 1e-6
+                or space.distance(array[-1], self.task.goal) > 1e-6
+            ):
+                return "timeout"
             self._emit(array)
             return "solved" if self.planner == "rrtconnect" else "timeout"
         return "timeout"
+
+
+class AORRTCI(OMPLPlanner):
+    """AORRTC-i: stock OMPL AORRTC as the path-length reference.
+
+    No OMPL source is modified. The adapter can only expose the final solution,
+    so this variant records one event when OMPL returns, not an anytime trace.
+    """
+
+    name = "aorttc-i"
+
+    def __init__(
+        self,
+        task: Task,
+        seed: int = 0,
+        *,
+        range: float = 0.5,
+        validity_resolution: float = 1e-4,
+    ) -> None:
+        super().__init__(
+            task,
+            seed=seed,
+            planner="aorttc",
+            range=range,
+            validity_resolution=validity_resolution,
+        )
+        self.name = "aorttc-i"
+
+
+class RRTConnectI(OMPLPlanner):
+    """RRT-Connect-i: stock OMPL RRT-Connect as the path-length reference.
+
+    The adapter exposes only the final path, so this satisficing reference
+    records one solution event when OMPL returns.
+    """
+
+    name = "rrt-connect-i"
+
+    def __init__(
+        self,
+        task: Task,
+        seed: int = 0,
+        *,
+        range: float = 0.5,
+        validity_resolution: float = 1e-4,
+    ) -> None:
+        super().__init__(
+            task,
+            seed=seed,
+            planner="rrtconnect",
+            range=range,
+            validity_resolution=validity_resolution,
+        )
+        self.name = "rrt-connect-i"

@@ -4,10 +4,20 @@ from __future__ import annotations
 
 import numpy as np
 
+from planbench.core.path import simplify_path
 from planbench.core.planner import Budget
 from planbench.core.validate import validate_path
 from planbench.envs import make_moonwalker_task, make_se2_task
-from planbench.planners import AORRTC, AORRTCTerrain, AORRTCVanilla, RRTConnect
+from planbench.planners import (
+    AORRTC,
+    AORRTCR,
+    AORRTCRS,
+    AORRTCParams,
+    AORRTCStar,
+    AORRTCTerrain,
+    AORRTCVanilla,
+    RRTConnect,
+)
 
 
 def _assert_valid(task, result) -> None:
@@ -33,6 +43,30 @@ def test_rrt_connect_avoids_obstacle() -> None:
     _assert_valid(task, result)
     assert result.best_cost > 8.0
     assert result.best_cost < 10.0
+
+
+def test_simplifier_keeps_the_endpoint_when_budget_runs_out() -> None:
+    class _ExhaustAfterOneCheck:
+        calls = 0
+
+        def exhausted(self) -> bool:
+            self.calls += 1
+            return self.calls > 1
+
+    task = make_moonwalker_task(flat=True, obstacles=((0.0, 0.0, 0.5),))
+    path = np.array(
+        [[-2.0, 0.0], [-1.0, 1.0], [0.0, 1.5], [1.0, 1.0], [2.0, 0.0]],
+        dtype=float,
+    )
+    simplified = simplify_path(
+        task.space,
+        task.objective,
+        path,
+        np.random.default_rng(0),
+        budget=_ExhaustAfterOneCheck(),
+    )
+    np.testing.assert_allclose(simplified[0], path[0])
+    np.testing.assert_allclose(simplified[-1], path[-1])
 
 
 def test_aorttc_improves_monotonically() -> None:
@@ -90,3 +124,106 @@ def test_invalid_cost_mode_rejected() -> None:
 
     with pytest.raises(ValueError):
         AORRTC(task, cost_mode="not-a-mode")
+
+
+def test_named_variants_expose_the_expected_cost_accounting() -> None:
+    """AORRTC-rs makes the estimator exact; AORRTC* keeps it cheap."""
+    task = make_moonwalker_task(flat=False, obstacles=((0.0, 0.0, 0.5),))
+    true_estimate = AORRTCRS(task, seed=0, range=0.5).solve(Budget(max_work=300))
+    patched = AORRTCStar(task, seed=0, range=0.5).solve(Budget(max_work=300))
+    _assert_valid(task, true_estimate)
+    _assert_valid(task, patched)
+
+    # AORRTC-rs passes c through the estimator, so it makes no calls to the
+    # actual cheap bound; every screening edge is an integral.
+    assert true_estimate.stats.edge_bound_calls == 0
+    assert true_estimate.stats.edge_cost_calls > 0
+    # The patched planner filters with cheap c_hat calls and integrates only
+    # survivors, so its true-cost count is much smaller.
+    assert patched.stats.edge_bound_calls > 0
+    assert patched.stats.edge_cost_calls > 0
+    assert true_estimate.stats.edge_cost_calls > patched.stats.edge_cost_calls
+    # The last solution event snapshots cumulative counts at the final
+    # incumbent; it cannot exceed the total cost of the whole run.
+    snapshot = patched.events[-1]
+    assert 0 < snapshot.edge_cost_calls <= patched.stats.edge_cost_calls
+    assert 0 < snapshot.edge_bound_calls <= patched.stats.edge_bound_calls
+    assert AORRTCR.name == "aorttc-r"
+    assert AORRTCRS.name == "aorttc-rs"
+    assert AORRTCStar.name == "aorttc-*"
+
+
+def test_aortc_params_dataclass_roundtrip() -> None:
+    task = make_moonwalker_task(flat=True)
+    params = AORRTCParams(range=0.25, simplify_iters=10, estimate_mode="exact")
+    planner = AORRTC(task, seed=0, params=params)
+    assert planner.params == params
+    assert planner.range == 0.25
+    assert planner.cost_mode == "exact"
+    assert planner.estimate_mode == "exact"
+
+    variant = AORRTCR(task, seed=0, params=AORRTCParams(range=0.4))
+    assert variant.range == 0.4
+    assert variant.cost_mode == "estimate"
+    assert variant.estimate_mode == "bound"
+
+    import pytest
+
+    with pytest.raises(ValueError):
+        AORRTCParams(cost_mode="not-a-mode")
+
+
+def test_simplify_path_keeps_the_goal_when_the_budget_ends() -> None:
+    # The budget is already used up, so vertex reduction stops after its first step.
+    # The rest of the path has to stay: a path without its end would look too cheap.
+    class UsedUp:
+        def exhausted(self) -> bool:
+            return True
+
+    task = make_moonwalker_task(flat=True, obstacles=((0.0, 0.0, 0.5),))
+    path = np.array([[-4.0, 0.0], [-2.0, 1.0], [0.0, 2.0], [2.0, 1.0], [4.0, 0.0]])
+    short = simplify_path(
+        task.space, task.objective, path, np.random.default_rng(0), budget=UsedUp()
+    )
+    validation = validate_path(task.space, task.objective, short, start=task.start, goal=task.goal)
+    assert validation.valid, validation.reason
+
+
+def test_aortc_new_switches_default_to_shared_behaviour() -> None:
+    """The new sampling/resampling parameters must not change the default algorithm."""
+    task = make_moonwalker_task(flat=True, obstacles=((0.0, 0.0, 0.5),))
+    default = AORRTC(task, seed=0, range=0.5).solve(Budget(max_work=300))
+    explicit = AORRTC(
+        task,
+        seed=0,
+        range=0.5,
+        params=AORRTCParams(
+            range=0.5,
+            sampler="rejection",
+            resample=True,
+            resample_in_connect=True,
+        ),
+    ).solve(Budget(max_work=300))
+    assert [(event.work, event.cost) for event in default.events] == [
+        (event.work, event.cost) for event in explicit.events
+    ]
+    _assert_valid(task, explicit)
+
+    # Direct sampling and the resampling switch are explicit experiments, not
+    # changes to the default planner.
+    direct = AORRTC(task, seed=1, range=0.5, sampler="direct").solve(Budget(max_work=300))
+    _assert_valid(task, direct)
+    no_resample = AORRTC(
+        task,
+        seed=1,
+        range=0.5,
+        params=AORRTCParams(range=0.5, sampler="direct", resample=False),
+    ).solve(Budget(max_work=300))
+    _assert_valid(task, no_resample)
+
+
+def test_invalid_sampler_rejected() -> None:
+    import pytest
+
+    with pytest.raises(ValueError):
+        AORRTCParams(sampler="not-a-sampler")

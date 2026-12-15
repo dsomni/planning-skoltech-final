@@ -1,0 +1,3 @@
+# The saved results in cache/ are keyed on the exact text of aorrtc.py and helpers.py.
+# Reformatting these files would make the notebook repeat a 20-minute experiment.
+exclude = ["*.py", "*.ipynb"]

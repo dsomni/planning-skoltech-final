@@ -7,6 +7,8 @@ from typing import Any
 import matplotlib.pyplot as plt
 import numpy as np
 
+from planbench.viz.legend import place_legend_below
+
 
 def plot_anytime(
     aggregated: dict[str, dict[str, np.ndarray]],
@@ -17,10 +19,14 @@ def plot_anytime(
     logy: bool = True,
     title: str = "best cost over time",
 ) -> Any:
-    """Plot median and IQR bands for each planner.
+    """Plot all-trial median and IQR bands for each planner.
 
-    Curves are ``inf`` before the first solution; those points are omitted from
-    the line and band rather than treated as cost zero.
+    The inputs are the censored curves produced by :func:`aggregate_curves`:
+    a run without a solution at time ``t`` is ``inf`` and stays in the sample.
+    The finite part therefore starts once half of the trials have solved and is
+    non-increasing, matching the convergence plots of the AORRTC paper. The
+    infinite prefix is omitted from the drawn line rather than plotted as zero.
+    The legend is placed below the axes in multiple columns.
     """
     if ax is None:
         _, ax = plt.subplots(figsize=(6.0, 4.0))
@@ -41,7 +47,9 @@ def plot_anytime(
     ax.set_ylabel("best cost")
     ax.set_title(title)
     ax.grid(alpha=0.25, which="both")
-    ax.legend(fontsize=8)
+    # All-trial medians (with censored runs kept as +inf) are plotted; the
+    # legend is placed below so it does not cover the curves.
+    place_legend_below(ax.figure, ax)
     return ax.figure
 
 

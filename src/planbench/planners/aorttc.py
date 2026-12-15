@@ -9,12 +9,17 @@ It also implements the exact-cost patch from the terrain-cost proposal: the
 stored cost-to-come is ``G(parent) + c(parent, x_new)`` (the *true* edge cost),
 never ``c_hat``, and an edge is accepted only if that exact cost is below the
 active budget. ``c_hat`` is used only as an admissible filter.
+
+The experimental variants are explicit classes: ``AORRTCR`` follows the
+published pseudocode and stores ``c_hat``; ``AORRTCRS`` additionally replaces
+the edge estimator with the exact objective; ``AORRTCStar`` is the patched
+planner that stores exact costs and keeps the cheap admissible filter.
 """
 
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -31,6 +36,63 @@ INF = float("inf")
 TRAPPED = "trapped"
 ADVANCED = "advanced"
 REACHED = "reached"
+
+
+@dataclass(frozen=True)
+class AORRTCParams:
+    """Parameters shared by the AORRTC variants.
+
+    The named variants fix ``cost_mode`` and ``estimate_mode``; the remaining
+    fields are the search parameters from the original constructor.
+    """
+
+    range: float = 0.5
+    simplify: bool = True
+    simplify_iters: int = 150
+    bound_policy: Any = "strict"
+    metric_p: float = 2.0
+    metric_alpha: float = 1.0
+    cost_mode: str = "exact"
+    estimate_mode: str = "bound"
+    # Informed sampling: "rejection" keeps the original dev behaviour;
+    # "direct" draws inside the start-goal ellipsoid (for Euclidean path length).
+    sampler: str = "rejection"
+    # Cheaper-parent resampling (lines 27-32). Both switches default to True so
+    # the default AORRTC algorithm is identical to the pre-parameter version.
+    resample: bool = True
+    resample_in_connect: bool = True
+    # Leave the initial search unbounded. Only refinement batches have a cap.
+    batch_size: int | None = None
+    epsilon: float | None = None
+    patience: int = 2
+    saturation: int = 5
+
+    def __post_init__(self) -> None:
+        for label, value in (
+            ("batch_size", self.batch_size),
+            ("patience", self.patience),
+            ("saturation", self.saturation),
+        ):
+            if label == "batch_size" and value is None:
+                continue
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise ValueError(f"{label} must be a positive integer")
+        if self.epsilon is not None and (not np.isfinite(self.epsilon) or self.epsilon < 0):
+            raise ValueError("epsilon must be finite and nonnegative")
+        if self.cost_mode not in {"exact", "estimate"}:
+            raise ValueError("cost_mode must be 'exact' or 'estimate'")
+        if self.estimate_mode not in {"bound", "exact"}:
+            raise ValueError("estimate_mode must be 'bound' or 'exact'")
+        if self.sampler not in {"rejection", "direct"}:
+            raise ValueError("sampler must be 'rejection' or 'direct'")
+
+
+def _resolve_aorttc_params(params: AORRTCParams | None, overrides: dict[str, Any]) -> AORRTCParams:
+    """Merge a parameter object with legacy keyword overrides."""
+    base = params if params is not None else AORRTCParams()
+    if not overrides:
+        return base
+    return replace(base, **overrides)
 
 
 @dataclass
@@ -99,6 +161,72 @@ def make_bound_policy(
     raise ValueError(f"unknown bound policy {spec!r}")
 
 
+def sample_unit_ball(dim: int, rng: np.random.Generator) -> NDArray[np.float64]:
+    """Draw a uniform point inside the unit ball in ``dim`` dimensions."""
+    # The normal distribution is isotropic, so normalising gives a uniform direction.
+    direction = rng.standard_normal(dim)
+    direction /= np.linalg.norm(direction)
+    # The volume of a ball grows with r**dim, so the radius needs the dim-th root.
+    radius = rng.random() ** (1.0 / dim)
+    return radius * direction
+
+
+def sample_informed(
+    space: Any,
+    x_a: State,
+    x_b: State,
+    c_max: float,
+    rng: np.random.Generator,
+    budget: Any = None,
+    *,
+    sampler: str = "rejection",
+    heuristic: Any = None,
+    direct_draw_limit: int | None = None,
+) -> State | None:
+    """Draw a state that can still lie on a path cheaper than ``c_max``.
+
+    ``rejection`` checks the straight-line lower bound from both roots, while
+    ``direct`` draws inside the start-goal ellipsoid. Direct sampling assumes a
+    Euclidean space metric, as in the original study. ``budget`` is optional so
+    that the helper can also be used for sampling diagnostics.
+    """
+    h = heuristic if heuristic is not None else (lambda a, b: space.distance(a, b))
+
+    if sampler == "direct" and c_max < INF:
+        d = space.distance(x_a, x_b)
+        if c_max <= d:  # no state is cheaper than the straight line between the roots
+            return None
+        semi_axes = np.full(space.dim, np.sqrt(c_max**2 - d**2) / 2.0)
+        semi_axes[0] = c_max / 2.0
+        rotation = np.eye(space.dim)
+        rotation[:, 0] = (x_b - x_a) / d
+        rotation, _ = np.linalg.qr(rotation)
+        centre = (x_a + x_b) / 2.0
+        draws = 0
+        while budget is None or not budget.exhausted():
+            # Planner work counts extension attempts. A separate cap prevents
+            # endless rejected draws without charging attempts to a batch.
+            if direct_draw_limit is not None and draws >= direct_draw_limit:
+                return None
+            draws += 1
+            candidate = centre + rotation @ (semi_axes * sample_unit_ball(space.dim, rng))
+            if space.contains(candidate):
+                return candidate
+            if direct_draw_limit is None and budget is not None:
+                budget.tick()
+        return None
+
+    while budget is None or not budget.exhausted():
+        candidate = sample_valid(space, rng)
+        if candidate is not None and (
+            c_max == INF or h(x_a, candidate) + h(x_b, candidate) < c_max
+        ):
+            return candidate
+        if budget is not None:
+            budget.tick()
+    return None
+
+
 class AORRTC(Planner):
     """Anytime cost-bounded bidirectional search."""
 
@@ -112,65 +240,64 @@ class AORRTC(Planner):
         task: Any,
         seed: int = 0,
         *,
-        range: float = 0.5,
-        simplify: bool = True,
-        simplify_iters: int = 150,
-        bound_policy: str | Any = "strict",
-        batch_size: int | None = None,
-        epsilon: float | None = None,
-        patience: int = 2,
-        saturation: int = 5,
-        metric_p: float = 2.0,
-        metric_alpha: float = 1.0,
-        cost_mode: str = "exact",
+        params: AORRTCParams | None = None,
+        **overrides: Any,
     ) -> None:
-        if cost_mode not in {"exact", "estimate"}:
-            raise ValueError("cost_mode must be 'exact' or 'estimate'")
-        for label, value in (
-            ("batch_size", batch_size),
-            ("patience", patience),
-            ("saturation", saturation),
-        ):
-            if label == "batch_size" and value is None:
-                continue
-            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-                raise ValueError(f"{label} must be a positive integer")
-        if epsilon is not None and (not np.isfinite(epsilon) or epsilon < 0):
-            raise ValueError("epsilon must be finite and nonnegative")
+        config = _resolve_aorttc_params(params, overrides)
         super().__init__(
             task,
             seed=seed,
-            range=range,
-            simplify=simplify,
-            simplify_iters=simplify_iters,
-            bound_policy=bound_policy if isinstance(bound_policy, str) else "custom",
-            batch_size=batch_size,
-            epsilon=epsilon,
-            patience=patience,
-            saturation=saturation,
-            metric_p=metric_p,
-            metric_alpha=metric_alpha,
-            cost_mode=cost_mode,
+            range=config.range,
+            simplify=config.simplify,
+            simplify_iters=config.simplify_iters,
+            bound_policy=(
+                config.bound_policy if isinstance(config.bound_policy, str) else "custom"
+            ),
+            batch_size=config.batch_size,
+            epsilon=config.epsilon,
+            patience=config.patience,
+            saturation=config.saturation,
+            metric_p=config.metric_p,
+            metric_alpha=config.metric_alpha,
+            cost_mode=config.cost_mode,
+            estimate_mode=config.estimate_mode,
+            sampler=config.sampler,
+            resample=config.resample,
+            resample_in_connect=config.resample_in_connect,
         )
-        self.range = float(range)
-        self.simplify = bool(simplify)
-        self.simplify_iters = int(simplify_iters)
+        self.params = config
+        self.range = float(config.range)
+        self.simplify = bool(config.simplify)
+        self.simplify_iters = int(config.simplify_iters)
+        self.sampler = config.sampler
+        self.resample = bool(config.resample)
+        self.resample_in_connect = bool(config.resample_in_connect)
         self.bound_policy = make_bound_policy(
-            bound_policy, epsilon=epsilon, patience=patience, saturation=saturation
+            config.bound_policy,
+            epsilon=config.epsilon,
+            patience=config.patience,
+            saturation=config.saturation,
         )
-        self.batch_size = batch_size
+        self.batch_size = config.batch_size
         self._batch_end: int | None = None
         self._batches = 0
         self._activations = 0
         self._relaxed_candidates = 0
         self._relaxed_improvements = 0
         self._shortcut_time = 0.0
+        if self.batch_size is not None:
+            # Forced restarts do not inherit the original optimality argument.
+            self.capabilities = replace(self.capabilities, optimal=False)
         from planbench.core.metric import NeighborMetric
 
-        self.metric = NeighborMetric(p=metric_p, alpha=metric_alpha)
+        self.metric = NeighborMetric(p=config.metric_p, alpha=config.metric_alpha)
         # "exact" is the terrain-proposal patch: G = G(parent) + c. "estimate"
         # reproduces the published pseudocode, which adds c_hat at line 29.
-        self.cost_mode = cost_mode
+        self.cost_mode = config.cost_mode
+        # "bound" uses c_hat as the admissible edge estimator. "exact" passes
+        # c through the estimator interface, which is the AORRTC-rs control:
+        # the accounting is correct but every filter call performs an integral.
+        self.estimate_mode = config.estimate_mode
         self._nodes_start = 0
         self._nodes_goal = 0
 
@@ -201,8 +328,27 @@ class AORRTC(Planner):
         and makes the stored cost-to-come optimistic).
         """
         if self.cost_mode == "estimate":
-            return self._edge_bound(a, b)
+            return self._estimate(a, b)
         return self._edge_cost(a, b)
+
+    def _estimate(self, a: State, b: State) -> float:
+        """Evaluate the edge estimator and route it through the cost model.
+
+        With ``estimate_mode="exact"`` the true edge cost is deliberately
+        invoked through the estimator path. The objective's exact-cost counter
+        records each of those integral calls; the cheap-bound counter only sees
+        calls to the actual cheap lower-bound function.
+        """
+        if self.estimate_mode == "exact":
+            return self._edge_cost(a, b)
+        return self._edge_bound(a, b)
+
+    def _estimate_many(self, states: NDArray[np.float64], q: State) -> NDArray[np.float64]:
+        """Vectorised edge-estimator evaluation used by the budget filters."""
+        if self.estimate_mode == "exact":
+            # Exact-as-estimate control: every candidate edge is integrated.
+            return np.array([self._edge_cost(s, q) for s in states], dtype=float)
+        return self.task.objective.edge_cost_bound_many(states, q)
 
     def _extend_bounded(
         self,
@@ -225,7 +371,7 @@ class AORRTC(Planner):
         if cost_bounded:
             # Screen candidates with the admissible bound before steering; this
             # is line 46 of Algorithm 1.
-            cost_bound = self.task.objective.edge_cost_bound_many(tree.states, target)
+            cost_bound = self._estimate_many(tree.states, target)
             parent = tree.nearest_augmented(target, c_sample, self.metric, cost_bound)
             if parent is None:
                 return TRAPPED, -1, INF
@@ -238,8 +384,13 @@ class AORRTC(Planner):
 
         if budget_cap is None:
             # Remaining global budget: the new vertex must still be able to
-            # close the gap to the opposite root.
-            budget_cap = INF if not cost_bounded else cmax - space.distance(other_root, new_state)
+            # close the gap to the opposite root. The objective supplies an
+            # admissible lower bound on that remaining cost.
+            budget_cap = (
+                INF
+                if not cost_bounded
+                else cmax - self.task.objective.heuristic(other_root, new_state)
+            )
         budget = budget_cap
         if reached and cost_bounded:
             budget = min(budget, c_sample)
@@ -255,18 +406,14 @@ class AORRTC(Planner):
         # active-tree vertex within the remaining budget. Without this check the
         # tree can keep re-extending from the same parent and never make the new
         # vertex admissible, an infinite loop.
-        if (
-            connect_mode
-            and cost_bounded
-            and g_new + self.task.objective.edge_cost_bound(new_state, target) >= budget
-        ):
+        if connect_mode and cost_bounded and g_new + self._estimate(new_state, target) >= budget:
             return TRAPPED, -1, INF
 
-        if cost_bounded:
+        if cost_bounded and self.resample and (self.resample_in_connect or not connect_mode):
             # After a vertex is added, resample a tighter cost budget and look
             # for a cheaper parent at the same endpoint (lines 27-32).
-            g_hat = space.distance(root, new_state)
-            edge_bounds = self.task.objective.edge_cost_bound_many(tree.states, new_state)
+            g_hat = self.task.objective.heuristic(root, new_state)
+            edge_bounds = self._estimate_many(tree.states, new_state)
             while g_hat < g_new - 1e-12:
                 b = self.rng.uniform(g_hat, g_new)
                 candidate = tree.nearest_augmented(new_state, b, self.metric, edge_bounds)
@@ -320,6 +467,31 @@ class AORRTC(Planner):
     ) -> tuple[State, float] | None:
         """Valid sample plus its sampled cost budget (inf when unbounded)."""
         space = self.task.space
+        if self.sampler == "direct" and cost_bounded and cmax < INF:
+            for _ in range(1000):
+                if self._search_exhausted():
+                    return None
+                q = sample_informed(
+                    space,
+                    root,
+                    other_root,
+                    cmax,
+                    self.rng,
+                    self.tracker,
+                    sampler="direct",
+                    heuristic=self.task.objective.heuristic,
+                    direct_draw_limit=1000,
+                )
+                if q is None:
+                    return None
+                g_hat = self.task.objective.heuristic(root, q)
+                h_hat = self.task.objective.heuristic(other_root, q)
+                slack = cmax - g_hat - h_hat
+                if slack <= 0.0:
+                    continue
+                c_sample = g_hat + self.rng.uniform(0.0, slack)
+                return q, c_sample
+            return None
         for _ in range(1000):
             if self._search_exhausted():
                 return None
@@ -328,8 +500,8 @@ class AORRTC(Planner):
                 continue
             if not cost_bounded:
                 return q, INF
-            g_hat = space.distance(root, q)
-            h_hat = space.distance(other_root, q)
+            g_hat = self.task.objective.heuristic(root, q)
+            h_hat = self.task.objective.heuristic(other_root, q)
             slack = cmax - g_hat - h_hat
             if slack <= 0.0:
                 continue
@@ -405,7 +577,7 @@ class AORRTC(Planner):
         check = validate_path(
             self.task.space, self.task.objective, path, start=self.task.start, goal=self.task.goal
         )
-        # A shortcut interrupted by the deadline may return a path prefix.
+        # Check both endpoints independently even for interrupted shortcuts.
         if check.valid and check.cost < best_cost - 1e-12:
             self._emit(path, verified_cost=check.cost)
         return self.events[-1].cost if self.events else best_cost
@@ -440,8 +612,9 @@ class AORRTC(Planner):
         assert self.tracker is not None
         best_cost = INF
         no_improvement = 0
-        # Every supported objective dominates direct configuration distance.
-        lower_bound = self.task.space.distance(self.task.start, self.task.goal)
+        # Joint-space distance can exceed the end-effector cost. Use the
+        # objective's admissible start-goal bound for every environment.
+        lower_bound = self.task.objective.heuristic(self.task.start, self.task.goal)
 
         while not self._exhausted():
             if best_cost <= lower_bound + 1e-12:
@@ -488,31 +661,99 @@ class AORRTC(Planner):
         return result
 
 
-class AORRTCVanilla(AORRTC):
-    """Algorithm 1 as published: stored costs use ``c_hat`` (line 29).
+class AORRTCR(AORRTC):
+    """AORRTC-r: Algorithm 1 as published, with ``c_hat`` stored at line 29.
 
-    Kept as an explicit baseline for the terrain-cost comparison. On a
-    path-length objective ``c == c_hat``, so this is identical to the exact
-    planner; the difference only appears for a non-Euclidean objective.
+    The true objective ``c`` is used to score complete paths, while the search
+    stores the admissible estimate ``c_hat``. On a path-length objective
+    ``c == c_hat``; for terrain this optimistic accounting is the gap described
+    in ``materials/AORRTC_Terrain_Cost_Proposal.pdf``.
     """
+
+    name = "aorttc-r"
+
+    def __init__(
+        self,
+        task: Any,
+        seed: int = 0,
+        *,
+        params: AORRTCParams | None = None,
+        **overrides: Any,
+    ) -> None:
+        overrides.pop("cost_mode", None)
+        overrides.pop("estimate_mode", None)
+        config = _resolve_aorttc_params(params, overrides)
+        super().__init__(
+            task,
+            seed=seed,
+            params=replace(config, cost_mode="estimate", estimate_mode="bound"),
+        )
+
+
+class AORRTCRS(AORRTC):
+    """AORRTC-rs: AORRTC-r with the edge estimator replaced by the exact cost.
+
+    Both the stored edge cost and the edge estimator use ``c``. Correct
+    accounting is restored, but every estimator invocation is now an integral.
+    The root-to-root admissible heuristics ``g_hat`` and ``h_hat`` remain
+    configuration-space lower bounds, as in the terrain proposal.
+    """
+
+    name = "aorttc-rs"
+
+    def __init__(
+        self,
+        task: Any,
+        seed: int = 0,
+        *,
+        params: AORRTCParams | None = None,
+        **overrides: Any,
+    ) -> None:
+        overrides.pop("cost_mode", None)
+        overrides.pop("estimate_mode", None)
+        config = _resolve_aorttc_params(params, overrides)
+        super().__init__(
+            task,
+            seed=seed,
+            params=replace(config, cost_mode="exact", estimate_mode="exact"),
+        )
+
+
+class AORRTCStar(AORRTC):
+    """AORRTC*: the terrain-cost patch from the proposal.
+
+    The stored cost-to-come is exact, ``G(parent) + c``, and the cheap
+    admissible ``c_hat`` is used only to filter candidates. This closes the
+    accounting gap while keeping most edge tests cheap.
+    """
+
+    name = "aorttc-*"
+
+    def __init__(
+        self,
+        task: Any,
+        seed: int = 0,
+        *,
+        params: AORRTCParams | None = None,
+        **overrides: Any,
+    ) -> None:
+        overrides.pop("cost_mode", None)
+        overrides.pop("estimate_mode", None)
+        config = _resolve_aorttc_params(params, overrides)
+        super().__init__(
+            task,
+            seed=seed,
+            params=replace(config, cost_mode="exact", estimate_mode="bound"),
+        )
+
+
+class AORRTCVanilla(AORRTCR):
+    """Backward-compatible name for the published-pseudocode baseline."""
 
     name = "aorttc-vanilla"
 
-    def __init__(self, task: Any, seed: int = 0, **params: Any) -> None:
-        params.pop("cost_mode", None)
-        super().__init__(task, seed=seed, cost_mode="estimate", **params)
 
-
-class AORRTCTerrain(AORRTC):
-    """Explicit patched planner from the terrain-cost proposal.
-
-    Exact costs are used for the stored cost-to-come and for acceptance; the
-    cheap bound is only a filter. This is the default behaviour of `AORRTC`;
-    the subclass makes the experimental condition explicit in the run records.
-    """
+class AORRTCTerrain(AORRTCStar):
+    """Backward-compatible name for the terrain-cost patch."""
 
     name = "aorttc-terrain"
-
-    def __init__(self, task: Any, seed: int = 0, **params: Any) -> None:
-        params.pop("cost_mode", None)
-        super().__init__(task, seed=seed, cost_mode="exact", **params)

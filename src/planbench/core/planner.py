@@ -88,6 +88,12 @@ class SolutionEvent:
     cost: float
     path: NDArray[np.float64]
     kind: str = "improved"
+    # Cumulative cost-accounting snapshots at the moment this solution is
+    # emitted. They allow the notebook to separate the work spent up to the
+    # final best solution from the work spent over the whole budget.
+    edge_cost_calls: int = 0
+    edge_bound_calls: int = 0
+    integral_evals: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -95,6 +101,9 @@ class SolutionEvent:
             "work": int(self.work),
             "cost": float(self.cost),
             "kind": self.kind,
+            "edge_cost_calls": int(self.edge_cost_calls),
+            "edge_bound_calls": int(self.edge_bound_calls),
+            "integral_evals": int(self.integral_evals),
             "path": self.path.tolist(),
         }
 
@@ -260,6 +269,9 @@ class Planner(ABC):
         deadline = self.tracker.budget.max_time
         if verified_cost is not None and deadline is not None and elapsed > deadline:
             return
+        # Snapshot after scoring this path: the event's counters include the
+        # true-cost calls used to evaluate the solution itself.
+        counters = self.task.objective.counters()
         self.events.append(
             SolutionEvent(
                 time=elapsed,
@@ -267,6 +279,9 @@ class Planner(ABC):
                 cost=float(cost),
                 path=np.asarray(path, dtype=float),
                 kind=kind,
+                edge_cost_calls=int(counters.get("edge_calls", 0)),
+                edge_bound_calls=int(counters.get("bound_calls", 0)),
+                integral_evals=int(counters.get("integral_evals", 0)),
             )
         )
 

@@ -23,7 +23,6 @@ dependencies = [
 [project.optional-dependencies]
 viz3d = ["plotly>=5.24"]
 ompl = ["ompl>=2.0.3"]
-gym = ["gymnasium-robotics>=1.4.2"]
 
 [dependency-groups]
 dev = [
@@ -54,6 +53,8 @@ default-groups = ["dev"]
 line-length = 100
 target-version = "py313"
 extend-include = ["*.ipynb"]
+# The AORRTC study keeps its own reference code and formatting (cache keys).
+extend-exclude = ["src/planbench/viz/aorrtc_ablation"]
 fix = true
 
 [tool.ruff.format]
@@ -77,5 +78,7 @@ markers = [
     "slow: long-running tests",
     "ompl: requires the optional ompl package",
     "mbm: requires downloaded MotionBenchMaker data",
-    "gym: requires the optional gymnasium-robotics package",
 ]
+
+[tool.ty.src]
+exclude = ["src/planbench/viz/aorrtc_ablation"]

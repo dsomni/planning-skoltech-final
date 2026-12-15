@@ -1,21 +1,22 @@
 """7-DoF Panda task on a MotionBenchMaker scene.
 
-The smoke test deliberately uses the same `Space`/`Objective`/`Task` interface
-as the 2-D tasks. The only difference is the backend: joint-space Euclidean
-metric, linear interpolation, and sphere-vs-primitive collision from the
-spherized URDF.
+The Panda task deliberately uses the same `Space`/`Objective`/`Task` interface
+as the 2-D tasks. The backend is joint-space Euclidean geometry, linear
+interpolation, and sphere-vs-primitive collision from the spherized URDF.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
-from planbench.core.objective import PathLengthObjective
 from planbench.core.space import EuclideanSpace, State
 from planbench.core.task import Task
+from planbench.envs.mbm.objective import make_mbm_objective
 from planbench.envs.mbm.primitives import Primitive, load_request, load_scene, problem_paths
 from planbench.envs.mbm.urdf import PandaModel, load_panda_urdf
 
@@ -83,18 +84,43 @@ class MBMSpace(EuclideanSpace):
         }
 
 
+@dataclass
+class MBMTask(Task):
+    """Panda task whose 3-D path view is owned by the task interface."""
+
+    def plot_path_3d(
+        self,
+        path: NDArray[np.float64],
+        *,
+        title: str | None = None,
+        **kwargs: Any,
+    ) -> Any | None:
+        from planbench.viz.scene3d import plot_mbm_task
+
+        return plot_mbm_task(self, path, title=title, **kwargs)
+
+
 def make_mbm_task(
     problem: str = "table_pick",
     index: int = 1,
     *,
     data_dir: str | Path = DATA_DIR,
     name: str | None = None,
-) -> Task:
+    true_cost: str = "path_length",
+    estimator: str | None = None,
+    rotation_weight: float = 1.0,
+    joint_weights: Any = None,
+    quadrature_nodes: int = 16,
+    link: str = "panda_link8",
+) -> MBMTask:
     """Build one MotionBenchMaker planning task (single query).
 
-    Run ``uv run python scripts/fetch_mbm.py`` first. The task is a 7-DoF
-    joint-space problem with a path-length objective; start/goal come from the
-    request YAML, obstacles from the scene YAML.
+    Run ``uv run python scripts/fetch_mbm.py`` first. Start/goal come from the
+    request YAML and obstacles from the scene YAML. The default is the original
+    joint-space path-length objective, matching the published MotionBenchMaker
+    experiments. ``true_cost``, ``estimator``, and the weight parameters select
+    the experimental Panda objectives described in
+    :func:`planbench.envs.mbm.objective.make_mbm_objective`.
     """
     root = Path(data_dir)
     urdf = root / "panda_spherized.urdf"
@@ -105,10 +131,18 @@ def make_mbm_task(
     primitives = load_scene(scene_path)
     start, goal = load_request(request_path, model.joint_names)
     space = MBMSpace(model, primitives, problem=problem, index=index)
-    return Task(
+    return MBMTask(
         name=name or f"mbm-{problem}-{index}",
         space=space,
-        objective=PathLengthObjective(space),
+        objective=make_mbm_objective(
+            space,
+            true_cost=true_cost,
+            estimator=estimator,
+            rotation_weight=rotation_weight,
+            joint_weights=joint_weights,
+            quadrature_nodes=quadrature_nodes,
+            link=link,
+        ),
         start=start,
         goal=goal,
         meta={

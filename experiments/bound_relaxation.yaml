@@ -1,6 +1,5 @@
-# All variants share the initial unbounded search and exact objective.
-# Cap only refinement batches. A strict restart control separates batching from slack.
-common: {range: 0.5, simplify: true, simplify_iters: 150, cost_mode: exact}
+# AORRTCStar uses exact edge costs with the cheap admissible estimator.
+common: {range: 0.5, simplify: true, simplify_iters: 150, sampler: rejection}
 batch_size: 128
 variants:
   original: {bound_policy: strict, batch_size: null}
@@ -11,31 +10,27 @@ variants:
   stagnation: {bound_policy: stagnation, patience: 2, epsilon: 0.10}
   adaptive: {bound_policy: adaptive, saturation: 5, epsilon: 0.20}
 
-# Each budget is an independent run: the adaptive policy uses the whole horizon.
+# Seeds are held out. The five benchmark queries are fixed by notebooks 01–03.
 stages:
+  reference:
+    seeds: &seeds [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119]
+    queries: &all {moonwalker: [0, 1, 2], se2: [0], panda: [0]}
+    time: {moonwalker: [10.0], se2: [10.0], panda: [12.0]}
+  short:
+    seeds: *seeds
+    queries: *all
+    time: [0.1, 1.0]
+  work:
+    seeds: *seeds
+    queries: *all
+    work: [1000]
   pilot:
-    split: dev
-    environments: [moonwalker, se2]
-    queries: [0, 1, 2]
-    seeds: [0, 1, 2, 3, 4]
-    work: [1000, 3000, 10000]
+    seeds: [0, 1, 2]
+    queries: &pilot {moonwalker: [0], se2: [0]}
+    work: [3000]
   sensitivity:
-    split: dev
-    environments: [moonwalker, se2]
-    queries: [0]
     seeds: [0, 1, 2, 3, 4]
+    queries: *pilot
     work: [1000]
     epsilon: [0.05, 0.10, 0.20]
     saturation: [2, 5, 10]
-  heldout:
-    split: test
-    environments: [moonwalker, se2]
-    queries: [0, 1, 2]
-    seeds: &test_seeds [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119]
-    work: [1000]
-  deadlines:
-    split: test
-    environments: [moonwalker, se2, maze, panda]
-    queries: [0, 1, 2]
-    seeds: *test_seeds
-    time: [0.1, 1.0]

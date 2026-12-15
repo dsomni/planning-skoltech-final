@@ -163,13 +163,20 @@ class RunStore:
     def meta(self, rid: str) -> dict[str, Any]:
         return json.loads((self.run_dir(rid) / "meta.json").read_text())
 
-    def events(self, rid: str) -> pd.DataFrame:
+    def events(self, rid: str, *, include_path: bool = False) -> pd.DataFrame:
+        """Return the solution-event history for a run.
+
+        ``include_path`` keeps the stored path arrays; the default drops them
+        because most analyses only need times and primary-objective costs.
+        """
         path = self.run_dir(rid) / "events.jsonl"
         if not path.exists():
             return pd.DataFrame(columns=["time", "work", "cost", "kind"])
         rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
         frame = pd.DataFrame(rows)
-        return frame.drop(columns=["path"], errors="ignore")
+        if not include_path:
+            frame = frame.drop(columns=["path"], errors="ignore")
+        return frame
 
     def path(self, rid: str) -> np.ndarray | None:
         file = self.run_dir(rid) / "path.npz"

@@ -5,77 +5,15 @@ Course project for **Planning Algorithms (Skoltech, Fall 2026)**.
 We reproduce the AORRTC baseline, port it to Python, and study modifications of
 the algorithm (cost model, bound policy, neighbour metric, space geometry) on
 small, fully controllable tasks. The long-term goal is a fair, reproducible
-comparison of AORRTC variants with RRT-Connect and RRT\* baselines, with an
-optional MotionBenchMaker (Panda) smoke test.
+comparison of AORRTC variants with RRT-Connect and RRT\* baselines, including a
+MotionBenchMaker Panda backend.
 
-Phases 0–3 provide the four tasks, Python planners, terrain-cost patch and
-OMPL oracle. This branch adds the Phase 4 cost-bound study. The neighbour
-metric and clearance studies remain separate work.
-
-## Phase 4 · Did relaxing the cost bound help?
-
-**We found no clear advantage for our adaptive rule. We recommend keeping
-the original strict schedule for the budgets tested.** On Moonwalker the
-original returned a cheaper path in 59 of 60 paired one-second trials.
-
-We tested whether a temporarily longer path could become cheaper after
-shortcutting. We compared seven settings of the same Python AORRTC planner.
-The original schedule has no fixed restart interval. The other six cap each
-refinement batch at 128 extension attempts. One keeps the bound strict, three
-allow fixed slack of 5%, 10% or 20%, one relaxes after two stalled batches,
-and our adaptive rule increases slack during stalls and reduces it as the
-budget runs out. All seven share the same validation and deadline checks
-added on this branch. Only a strictly cheaper valid path replaces the best path.
-
-### Results at one second
-
-The primary comparison isolates the effect of adaptive slack by keeping the
-restart rule the same. The second comparison measures the combined effect of
-changing the bound and adding the restart cap.
-
-| Task | Adaptive solved | Adaptive savings vs strict batches | Adaptive savings vs original |
-|---|---:|---:|---:|
-| Moonwalker | 60/60 | +0.23% [−0.29, +0.79] | −1.15% [−1.49, −0.87] |
-| SE(2) piano | 60/60 | 0.00% [0.00, +0.35] | 0.00% [−0.32, 0.00] |
-| PointMaze | 60/60 | 0.00% [−0.81, +0.27] | −0.72% [−1.23, −0.09] |
-| Panda | 40/60 | 0.00% [0.00, 0.00] | 0.00% [0.00, 0.00] |
-
-Each task used three held-out queries and 20 seeds per query. **Negative
-savings mean the adaptive paths were more expensive.** We report the median of
-`100 × (1 − adaptive cost / reference cost)` over pairs solved by both methods.
-Brackets give 95% bootstrap intervals in percentage points, resampling whole
-seeds 2,000 times. All four primary intervals include zero. A zero median
-can hide individual wins and losses.
-
-### What the experiments established
-
-- **Individual improvements did not add up to a better final result.**
-  On Moonwalker, shortcutting turned 123 of 3,403 candidates above the
-  current bound into improvements for adaptive search. Fixed 10% slack
-  increased median paired cost by 36.1% against strict batches on that task.
-  We tested one restart cap, so we cannot generalize to other restart schedules.
-- **The one-second Panda trials never activated adaptive slack.** We then
-  added a separate exploratory comparison with a cap of 1,000 extensions.
-  All three methods solved 45/60. Adaptive slack activated in 12/60 runs
-  and produced no candidate above the strict bound. The local sphere model
-  rejected every tested goal in `bookshelf_small` and `table_pick`, so the
-  conclusions cover only three requests from `box` and `cage`.
-- **The standard collision checks missed some conflicts.** Across all seven
-  settings, 1,538 of 1,680 one-second trials returned a path. A
-  [finer check](results/frozen/relaxation/geometry_summary.csv) rejected
-  78 of those paths (5.1%) — 34 in PointMaze, 16 in the piano task and
-  28 in Panda. The table retains the original scores. Restricting comparisons
-  to paths that passed both checks left the recommendation unchanged.
-  We did not change the collision model or establish continuous safety.
-
-The [study](progress/duvan.md) covers **4,910 unique runs plus 180 exploratory
-Panda runs**. We tested 100 ms and 1 s deadlines alongside separate extension
-budgets. Ten workers shared one machine, so timing depends on load. Reusing
-trees across batches and testing 5 s or 10 s deadlines remain open questions.
-The [notebook](notebooks/05_bound_relaxation.ipynb) includes the other budgets,
-plots and diagnostic counts. See the [paired results](results/frozen/relaxation/summary.csv),
-[original comparison](results/frozen/relaxation/vs_original.csv) and
-[reproduction instructions](experiments/README.md).
+**Status:** Phases 0–3 are implemented: three environments (Moonwalker, SE(2)
+piano, Panda), Python RRT-Connect and AORRTC, the terrain-cost patch, an OMPL
+oracle, three executed cost notebooks, two map-construction notebooks, and the
+AORRTC study (explanation, Panda ablation, moonwalker comparison). Phase 4
+(bound-relaxation, neighbour-metric and clearance sweeps) is next; the seams
+are already in place.
 
 ---
 
@@ -103,11 +41,10 @@ The optional extras are:
 
 | Extra | Pulls in | Needed for |
 |---|---|---|
-| `ompl` | `ompl` Python bindings | OMPL parity oracle, notebook 01 parity table |
-| `gym` | `gymnasium-robotics`, `mujoco` | PointMaze task and its Gymnasium renderer |
-| `viz3d` | `plotly` | interactive 3-D MotionBenchMaker scene |
+| `ompl` | `ompl` Python bindings | OMPL oracle and stock AORRTC-i/RRT-Connect-i references |
+| `viz3d` | `plotly` | interactive 3-D Panda scene and Moonwalker map/path views |
 
-### MotionBenchMaker smoke-test data
+### MotionBenchMaker Panda data
 
 ```bash
 uv run python scripts/fetch_mbm.py
@@ -123,8 +60,8 @@ pinned commit, verifies SHA-256 checksums, and extracts them under
 uv run python -m ipykernel install --user --name planbench --display-name "planbench"
 ```
 
-Notebooks 01–04 use this kernel. Notebook 05 can be rebuilt directly from
-the committed tables with the command below.
+The generated notebooks declare this kernel. You can also let
+`scripts/build_notebooks.py` use it directly.
 
 ---
 
@@ -136,7 +73,7 @@ the committed tables with the command below.
 uv run pytest                                  # all tests incl. optional markers
 uv run pytest -m "not slow and not ompl and not mbm"   # fast core tests
 uv run pytest -m ompl                          # OMPL parity tests
-uv run pytest -m mbm                           # MotionBenchMaker smoke test
+uv run pytest -m mbm                           # MotionBenchMaker Panda tests
 uv run ruff check .                            # lint
 uv run ruff format --check .                   # formatting
 uv run ty check src                            # type check
@@ -147,34 +84,59 @@ uv run ty check src                            # type check
 ```python
 from planbench.core.planner import Budget
 from planbench.envs import make_moonwalker_task
-from planbench.eval import RunStore, run_many
+from planbench.eval import RunStore, Setup, run_experiment
 from planbench.planners import AORRTC, RRTConnect
 
 task = make_moonwalker_task(flat=False)          # terrain objective
 store = RunStore("results")                      # content-addressed cache
 
-frame = run_many(
-    store,
-    [
-        {"cls": RRTConnect, "params": {"range": 0.5, "simplify": True}},
-        {"cls": AORRTC, "params": {"range": 0.5}},
-    ],
+experiment = run_experiment(
     task,
-    seeds=[0, 1, 2],
+    (
+        Setup("RRT-Connect", RRTConnect, {"range": 0.5, "simplify": True}),
+        Setup("AORRTC", AORRTC, {"range": 0.5}),
+    ),
+    "quickstart",
+    store=store,
+    seeds=(0, 1, 2),
     budget=Budget(max_time=1.0),
 )
-print(frame[["planner", "seed", "solved", "final_cost", "iterations"]])
+print(experiment.quality)
+print(experiment.frame[["label", "seed", "solved", "final_cost", "iterations"]])
 ```
 
-`run_many` returns one row per run and writes
+`run_experiment` runs one configuration per labeled `Setup` and writes
 `results/runs/<run_id>/{config,meta,record}.json`, `events.jsonl`, and
 `path.npz`. Re-running the same configuration hits the cache; changing a
-planner/environment file invalidates it through the source hash.
+planner/environment file invalidates it through the source hash. The returned
+`Experiment` carries generic `objective_cost`/`space_length` columns and can be
+passed directly to the reusable report helpers in `planbench.viz`.
+
+The editable maps and the cost-setting factories follow the same task
+interface:
+
+```python
+from planbench.envs import load_se2_map, make_se2_task_from_map
+from planbench.envs.mbm import make_mbm_task
+
+piano = make_se2_task_from_map(load_se2_map("slalom"), rotation_weight=6.0)
+panda = make_mbm_task(
+    "table_pick",
+    2,
+    true_cost="end_effector",
+    estimator="end_effector_endpoint",
+    rotation_weight=2.0,
+)
+```
+
+The Panda default (`make_mbm_task("box", 1)`) remains the original unweighted
+joint-space path length.
 
 Each run records both cost-estimator counters: `edge_cost_calls` (exact `c`
 evaluations, including path costs and simplification) and `edge_bound_calls`
 (cheap `c_hat` evaluations, including every candidate inside vectorised
-nearest-neighbour filters), plus `integral_evals` for the terrain objective.
+nearest-neighbour filters), plus `integral_evals` for the integrated terrain and
+end-effector objectives.
 
 ### Build or re-run the notebooks
 
@@ -182,21 +144,19 @@ nearest-neighbour filters), plus `integral_evals` for the terrain objective.
 uv run python scripts/build_notebooks.py
 ```
 
-This rebuilds notebooks 01–04 with the `planbench` kernel, reusing cached
-runs where possible. Curated figures and GIFs land in `results/frozen/`.
-
-To rebuild notebook 05, its figures and an offline HTML copy from the
-committed tables without rerunning the planners, use
-
-```bash
-uv run python scripts/analyze_relaxation.py
-```
+This regenerates all five notebooks from `scripts/build_notebooks.py`, executes
+them with the `planbench` kernel (using cached runs where possible), and writes
+the executed notebooks back to `notebooks/`. Pass notebook names to rebuild only
+selected notebooks, and set `PLANBENCH_NOTEBOOK_BUDGET` for a smaller development
+execution budget while the written source keeps 10 s. To force a full rerun,
+remove `results/runs/` first. Curated figures and GIFs land in
+`results/frozen/`.
 
 You can also execute one notebook manually:
 
 ```bash
 uv run jupyter nbconvert --to notebook --execute --inplace \
-  --ExecutePreprocessor.kernel_name=planbench notebooks/03_point_maze.ipynb
+  --ExecutePreprocessor.kernel_name=planbench notebooks/03_panda_cost.ipynb
 ```
 
 ### Reproducibility and results
@@ -209,6 +169,10 @@ uv run jupyter nbconvert --to notebook --execute --inplace \
 - `results/runs/` and `results/index.parquet` are git-ignored; curated figures
   and the one-page summary in [`results/frozen/`](results/frozen/README.md) are
   tracked.
+- Moonwalker and piano map bundles live under `data/moonwalker/<name>/`
+  (`map.json`, `2d.png`, `3d.html`) and `data/piano/<name>/` (`map.json`, `2d.png`)
+  and are tracked by git; the rest of `data/` remains ignored. The constructor
+  notebooks show the schemas and round trips.
 
 ---
 
@@ -220,15 +184,15 @@ src/planbench/
   envs/        benchmark tasks
   planners/    Python planners and OMPL adapter
   eval/        run store, harness, metrics, statistics
-  viz/         2-D/3-D plots, animations, Gymnasium renderer
-scripts/       data fetch, experiment runners, audits and notebook builders
-notebooks/     four task notebooks and the executed cost-bound study
+  viz/         2-D/3-D plots, animations, report helpers
+scripts/       data fetch and notebook builder
+notebooks/     cost experiments, map-construction notebooks and the AORRTC study
 tests/         analytic, planner, store and parity tests
 docs/          experiment protocol, decisions
 results/       generated runs (ignored) and frozen figures/summary
 materials/     paper, proposals, reference-implementation provenance
 progress/      per-person progress notes
-experiments/   Phase 4 YAML design and reproduction instructions
+experiments/   reserved for Phase-4 YAML experiment configs
 ```
 
 ### `core/` — the planner-facing contract
@@ -236,8 +200,8 @@ experiments/   Phase 4 YAML design and reproduction instructions
 | Module | Contents |
 |---|---|
 | `space.py` | `Space` (dim, sample, distance, interpolate, validity, clearance), `EuclideanSpace`, `State` type alias |
-| `objective.py` | `Objective`, `PathLengthObjective`, `TerrainObjective` (surface length + planar bound, Gauss–Legendre quadrature) |
-| `task.py` | `Task`: space + objective + one start/goal query; JSON-serialisable `config()` |
+| `objective.py` | `Objective`, `PathLengthObjective`, `WeightedPathLengthObjective`, `TerrainObjective` (surface length + planar bound, Gauss–Legendre quadrature); `heuristic()` is the admissible cost-to-go lower bound used by the cost-bounded search |
+| `task.py` | `Task`: space + objective + one start/goal query; JSON-serialisable `config()`; generic `plot_path`/`animate_path`/`plot_path_3d` rendering interface |
 | `planner.py` | `Planner` ABC, `Budget`, `BudgetTracker`, `Capabilities`, `SolutionEvent`, `RunResult`, `RunStats` |
 | `tree.py` | `Tree`: states, costs-to-come, parent pointers, nearest and cost-augmented nearest |
 | `metric.py` | `NeighborMetric(p, alpha)` for the cost-augmented space |
@@ -248,18 +212,18 @@ experiments/   Phase 4 YAML design and reproduction instructions
 
 | Module | Task |
 |---|---|
-| `moonwalker.py` | 2-D point robot on `H(x,y)=3 exp(-x²/0.5² - y²/1.2²)`; flat control; terrain or path-length objective |
-| `se2_piano.py` | `1.2 × 0.6` rectangle in an L-shaped corridor; wrapped angle, r-weighted SE(2) metric |
-| `maze.py` | `PointMaze_UMaze-v3` fixed seed; walls extracted from Gymnasium, dynamics ignored |
-| `mbm/` | Panda 7-DoF MotionBenchMaker backend: URDF parser/FK, primitive scene loader, analytic sphere-vs-primitive collision, task factory |
+| `moonwalker.py` | 2-D point robot on one or more rotated anisotropic Gaussian hills; legacy proposal benchmark plus editable `MoonwalkerMap`/JSON maps; terrain or path-length objective; `MoonwalkerTask` supplies the environment-specific path renderers |
+| `se2_piano.py` | Rigid rectangle in an editable SE(2) arena (`slalom` map with door-vs-bypass routes); wrapped angle, r-weighted metric, `rotation_weight` objective with unit-weight estimator |
+| `mbm/` | Panda 7-DoF MotionBenchMaker backend: URDF parser/FK/Jacobian, primitive scene loader, analytic sphere-vs-primitive collision, task factory, weighted-joint and end-effector objectives |
+| `map_io.py` | shared map-bundle path resolution and JSON save/load for editable environments |
 
 ### `planners/`
 
 | Module | Contents |
 |---|---|
 | `rrt_connect.py` | Bidirectional satisficing RRT-Connect (+ optional shortcutting) |
-| `aorttc.py` | Anytime AORRTC with augmented NN, sampled cost budgets, parent resampling and informed rejection sampling. `AORRTCVanilla` stores `c_hat` (published pseudocode). `AORRTCTerrain` stores exact `c` (terrain patch). Bounds include `StrictBound`, `FixedRelaxation`, `StagnationRelaxation` and `AdaptiveRelaxation`. |
-| `ompl_adapter.py` | Optional OMPL oracle wrapper (`RRTConnect`, `RRTstar`, `AORRTC`); not for timing comparisons |
+| `aorttc.py` | Anytime AORRTC: augmented NN, sampled cost budgets, parent resampling, informed sampling. Parameters are grouped in the frozen `AORRTCParams` dataclass; `sampler` selects rejection or direct ellipsoid sampling, and `resample`/`resample_in_connect` switch the cheaper-parent search (defaults reproduce the original shared planner). Named variants: `AORRTC-r` stores `c_hat` (published pseudocode), `AORRTC-rs` uses the exact cost as estimator, `AORRTC*` stores exact `c` (terrain patch). `AORRTCVanilla`/`AORRTCTerrain` are compatibility aliases; `StrictBound`/`FixedRelaxation`/`StagnationRelaxation` |
+| `ompl_adapter.py` | Optional OMPL oracle wrapper (`RRTConnect`, `RRTstar`, `AORRTC`), the `AORRTC-i` stock-OMPL baseline, and `RRT-Connect-i`; not for timing comparisons |
 | `common.py` | `steer`, valid sampling, path joining |
 
 ### `eval/`
@@ -268,7 +232,8 @@ experiments/   Phase 4 YAML design and reproduction instructions
 |---|---|
 | `store.py` | `RunStore`, config hashing, source fingerprint, cache lookup |
 | `runner.py` | `execute` (solve + independent validation), `run_many` |
-| `metrics.py` | cost-vs-time curves, aggregation, summary tables, ECDF |
+| `experiment.py` | generic `Setup`, `Experiment`, and `run_experiment` over any `Task` |
+| `metrics.py` | cost-vs-time curves, planar path-length rescoring, aggregation, summary tables, ECDF |
 | `stats.py` | Clopper–Pearson intervals, bootstrap CIs, median/IQR |
 
 ### `viz/`
@@ -276,29 +241,36 @@ experiments/   Phase 4 YAML design and reproduction instructions
 | Module | Contents |
 |---|---|
 | `planar.py` | environment/path/tree plots and 2-D animations |
+| `moonwalker.py` | editable-map heatmap, path/GIF overlay, filled-obstacle 3-D surface |
+| `panda_video.py` | MuJoCo path videos for the `table_pick` Panda task, rendered from stored solution events |
+| `legend.py` | shared multi-column legends below axes |
 | `anytime.py` | median + IQR cost-vs-time curves, solve-rate bars |
 | `scene3d.py` | plotly 3-D Panda scene, obstacles, robot spheres, path |
-| `gym_render.py` | GIF through Gymnasium's own MuJoCo renderer (PointMaze) |
+| `report.py` | reusable result tables, cost-time curves, path artifacts, and accounting bars |
+| `aorrtc_ablation/` | study-local reference implementation, checks, runners, tables, figures and animation scripts for Notebooks 04–06 |
 
 ### Other directories
 
 | Path | Purpose |
 |---|---|
-| [`scripts/`](scripts/README.md) | Data fetch, notebook builders, experiment runner and audits |
-| [`notebooks/`](notebooks/README.md) | Four task notebooks and the cross-task cost-bound study |
+| [`scripts/`](scripts/README.md) | `fetch_mbm.py`, `build_notebooks.py` |
+| [`notebooks/`](notebooks/README.md) | Moonwalker, SE(2) piano, and Panda cost experiments, their map constructors, and the AORRTC study |
 | `tests/` | geometry/cost/wrapping, planner invariants, store, MBM, OMPL parity |
-| `docs/` | [protocol](docs/experiment-protocol.md), [decisions](docs/decisions.md) |
+| `docs/` | [protocol](docs/experiment-protocol.md), [decisions](docs/decisions.md), [AORRTC study](docs/aorrtc_study.md) |
 | `materials/` | paper/proposals; see [`materials/reference_implementations/README.md`](materials/reference_implementations/README.md) for provenance |
 | `progress/` | per-person notes; see [`progress/README.md`](progress/README.md) |
-| [`experiments/`](experiments/README.md) | Phase 4 cost-bound design and reproduction instructions |
+| `experiments/` | reserved for Phase-4 YAML configs; current experiments are notebooks |
 
 ---
 
 ## 4. Terrain-cost patch (where it lives)
 
-`AORRTCTerrain` is the explicit implementation of the planner described in
-`materials/AORRTC_Terrain_Cost_Proposal.pdf`; `AORRTCVanilla` is the published
-pseudocode baseline. The patch is implemented in
+`AORRTC*` (`AORRTCStar`, with `AORRTCTerrain` kept as a compatibility name)
+is the explicit implementation of the planner described in
+`materials/AORRTC_Terrain_Cost_Proposal.pdf`. The comparison also defines
+`AORRTC-r` (published pseudocode, `AORRTCVanilla`), `AORRTC-rs`
+(`AORRTCRS`, exact cost used as estimator) and `AORRTC-i` (`AORRTCI`, stock
+OMPL with no source changes). The patch is implemented in
 [`planners/aorttc.py`](src/planbench/planners/aorttc.py):
 
 | Proposal requirement | Implementation |
@@ -306,15 +278,29 @@ pseudocode baseline. The patch is implemented in
 | store `G = G(parent) + c`, not `c_hat` (line 29) | `AORRTC._step_cost(..., cost_mode="exact")` used by `_extend_bounded` and parent resampling |
 | accept only if the exact accumulated cost is below the active budget | `_extend_bounded`: `g_new >= budget -> TRAPPED`, with `budget` from the sampled target or the remaining global budget |
 | use `c_hat` only as an admissible filter (line 46) | `Tree.nearest_augmented` with `Objective.edge_cost_bound_many` |
-| truncated step: remaining global budget `cmax - h_hat(x_new)` | `_extend_bounded`: `budget_cap = cmax - distance(other_root, x_new)` |
+| truncated step: remaining global budget `cmax - h_hat(x_new)` | `_extend_bounded`: `budget_cap = cmax - objective.heuristic(other_root, x_new)` |
 | connecting tree: residual budget `cmax - G_a(x)` | `_connect_bounded(..., remaining=cmax - g_new)` |
 | join only if `G_a(x) + G_b(x) < cmax` | `_bidirectional_search` checks the exact `objective.path_cost(path)` |
-| simplify, keep the cheaper valid path, strict improvement | `_process_candidate` and `_accept` check endpoints, validity and cost before recording improvements |
+| simplify, keep the cheaper valid path, strict improvement | `_solve` simplifies each candidate and emits only strict improvements |
 
 `Objective` now counts exact and bound evaluations. `RunStats` exposes
-`edge_cost_calls`, `edge_bound_calls`, and `integral_evals`, so the vanilla and
-patched planners can be compared directly; notebook 01 reports the medians
-(vanilla: ~22.6 M bound / 137 exact; patched: ~5.1 M bound / 18.5 k exact).
+`edge_cost_calls`, `edge_bound_calls`, and `integral_evals`, while each
+`SolutionEvent` snapshots those cumulative counters at the final accepted
+solution. The moonwalker experiment runs six setups on the saved
+`mountain`, `serpentine`, and `labyrinth` maps. Each map produces a result
+object with quality and cost-count tables, objective and space-length
+cost-over-time curves, and per-setup path/GIF/3-D artifacts. Path rendering is part of the
+task interface: tasks expose `plot_path`, `animate_path`, and optionally
+`plot_path_3d`, while Moonwalker overrides those methods with its heatmap,
+animation, and surface renderers. The visualisation helpers in the notebook
+are split into cost-time, path, and accounting functions, and the accounting
+function takes the setup labels to plot. AORRTC parameters are grouped in the
+`AORRTCParams` dataclass; the OMPL references remain excluded from the
+instrumented count tables. Generic experiment execution is available as
+`Setup`, `Experiment`, and `run_experiment` in `planbench.eval`; the three
+result helpers live in `planbench.viz.report` (exported from
+`planbench.viz`). The Moonwalker notebook now only supplies its task wrapper,
+map labels, and setup list.
 
 ## 5. How to add a variant
 
@@ -323,9 +309,10 @@ planner:
 
 | Experimental axis | Seam |
 |---|---|
-| bound relaxation | `AORRTC(bound_policy="adaptive", batch_size=128)` supports strict, fixed, stagnation and adaptive bounds |
+| bound relaxation | `AORRTC(bound_policy=...)` (`StrictBound`, `FixedRelaxation`, `StagnationRelaxation`) |
 | neighbour ranking | `NeighborMetric(p, alpha)` |
-| cost model (terrain, clearance) | `Objective` |
+| informed sampling and parent resampling | `AORRTCParams(sampler=..., resample=..., resample_in_connect=...)` |
+| cost model (terrain, clearance, weighted joint, end-effector twist) | `Objective` (including its admissible `heuristic`) |
 | geometry (SE(2), joint space) | `Space` |
 
 Default settings must reproduce the ported baseline; this is checked by a
@@ -339,15 +326,17 @@ validation).
 
 | Notebook | Task | Planners / extras |
 |---|---|---|
-| [`notebooks/01_moonwalker.ipynb`](notebooks/01_moonwalker.ipynb) | 2-D height field (terrain cost) | RRT-Connect, AORRTC, planar control, OMPL parity |
-| [`notebooks/02_se2_piano.ipynb`](notebooks/02_se2_piano.ipynb) | SE(2) L-corridor | RRT-Connect, AORRTC |
-| [`notebooks/03_point_maze.ipynb`](notebooks/03_point_maze.ipynb) | PointMaze fixed seed | RRT-Connect, AORRTC, Gymnasium renderer |
-| [`notebooks/04_mbm_panda.ipynb`](notebooks/04_mbm_panda.ipynb) | MotionBenchMaker Panda smoke test | RRT-Connect, AORRTC, plotly |
-| [`notebooks/05_bound_relaxation.ipynb`](notebooks/05_bound_relaxation.ipynb) | Held-out cost-bound study across four environments | [Reproduction steps](experiments/README.md) |
+| [`notebooks/001_moonwalker_construct.ipynb`](notebooks/001_moonwalker_construct.ipynb) | Three editable Moonwalker maps, generated sequentially | Heatmap, Plotly 3-D view, map-bundle save/load |
+| [`notebooks/01_moonwalker_cost.ipynb`](notebooks/01_moonwalker_cost.ipynb) | Three saved Moonwalker maps | AORRTC-i/r/rs/*, RRT-Connect, generic result helpers, curves, count bars, environment-rendered paths/GIFs/3-D |
+| [`notebooks/002_piano_construct.ipynb`](notebooks/002_piano_construct.ipynb) | One editable SE(2) piano map (`slalom`) | Map previews, map-bundle save/load |
+| [`notebooks/02_piano_cost.ipynb`](notebooks/02_piano_cost.ipynb) | Saved `slalom` piano map, true rotation weight 6 and unit-weight estimator | AORRTC-i/r/rs/*, RRT-Connect, curves, paths |
+| [`notebooks/03_panda_cost.ipynb`](notebooks/03_panda_cost.ipynb) | One MotionBenchMaker Panda task (`table_pick`) at query index 2, end-effector cost | AORRTC-i/r/rs/*, curves, cost accounting, path videos |
+| [`notebooks/04_aorrtc_understanding.ipynb`](notebooks/04_aorrtc_understanding.ipynb) | Study-local AORRTC reference implementation, built and checked step by step | 2-D discs, Panda box/1, study animations |
+| [`notebooks/05_panda_ablation.ipynb`](notebooks/05_panda_ablation.ipynb) | Panda ablation of the shared AORRTC switches | `sampler`, `resample`, `metric_alpha`, `simplify`; 15 problems × 10 seeds |
+| [`notebooks/06_moonwalker_comparison.ipynb`](notebooks/06_moonwalker_comparison.ipynb) | Shared team planners and shared-AORRTC configurations on the three moonwalker maps | 20 seeds, 10 s, OMPL references |
 
 Curated figures and animations are in `results/frozen/`; see
 [`results/frozen/README.md`](results/frozen/README.md) for a one-page summary.
-The maze animation (`maze_gym_path.gif`) uses Gymnasium's own MuJoCo renderer.
 
 ---
 
@@ -357,8 +346,10 @@ The maze animation (`maze_gym_path.gif`) uses Gymnasium's own MuJoCo renderer.
 |---|---|
 | `ModuleNotFoundError: planbench` after adding `src/planbench` | Rebuild the editable install: `uv sync --reinstall-package planbench`. |
 | OMPL AORRTC reports `Zero-length path` | OMPL 2.0.3 degenerates on an obstacle-free straight line; add a small obstacle for parity tasks. Oracle only. |
-| `table_pick` goals are invalid in the Panda backend | In the spherized model the goal is a grasp pose and collides with the target object; use the `box` scene for the smoke test. |
-| `AdroitHand... reward functions were updated` warning | Harmless import-time warning from `gymnasium-robotics`; unrelated to planning. |
+| `table_pick` goals are invalid in the Panda backend | Caused by swapped cylinder dimensions (`[radius, length]` instead of MotionBenchMaker's `[length, radius]`). Fixed: 699 of 700 requests now have a collision-free start and goal. Runs on scenes with cylinders from before the fix need a rerun. |
+| OMPL RRTConnect reports an approximate solution on timeout | OMPL returns the start-tree prefix closest to the goal; the adapter treats it as a timeout because it does not reach the query. |
+| OMPL AORRTC exceeds its wall-clock limit on some Panda queries | Its internal simplification calls the Python collision checker and can overrun; actual wall time is recorded, and the Python planners are the timed comparison. |
+| Panda path videos fail with missing MuJoCo/ffmpeg | The `table_pick` path videos need the optional `mujoco` Python package and an `ffmpeg` binary (system or `imageio-ffmpeg`). |
 | `vamp-planner` / PyBullet installation fails | Not used. VAMP needs CMake/Eigen; PyBullet has no cp313 wheel. |
 | Notebook uses the wrong kernel | Reinstall `planbench` kernel (see Setup) or use `scripts/build_notebooks.py`. |
 
@@ -366,14 +357,9 @@ The maze animation (`maze_gym_path.gif`) uses Gymnasium's own MuJoCo renderer.
 
 ## 8. Experiment protocol
 
-The [experiment protocol](docs/experiment-protocol.md) describes the project
-targets. The [Phase 4 design](experiments/README.md) documents the actual
-queries, seeds, budgets and comparisons. The optional OMPL RRT-Connect test
-previously compared one simplified Python path with one raw OMPL path and
-gave inconsistent results. We changed it to compare median costs over 30
-unsimplified paths per implementation, retaining the 20% tolerance.
-This smoke test uses different budget types and does not establish full
-fixed-work parity. The seven-policy study uses only Python AORRTC.
+All reported numbers follow [`docs/experiment-protocol.md`](docs/experiment-protocol.md):
+fixed seeds, paired queries, work- and time-based budgets reported separately,
+independent path validation, and confidence intervals instead of single runs.
 Architecture decisions are recorded in [`docs/decisions.md`](docs/decisions.md).
 
 ---

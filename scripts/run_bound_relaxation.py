@@ -20,13 +20,14 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from planbench.core.path import path_length
 from planbench.core.planner import Budget
-from planbench.envs.relaxation_queries import make_query
+from planbench.envs.relaxation_queries import QUERY_NAMES, make_query
 from planbench.eval.store import RunStore, build_config, run_id, source_hash
-from planbench.planners import AORRTC
+from planbench.planners import AORRTCStar
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "results/frozen/relaxation"
+OUT = ROOT / "results/frozen/07_bound_relaxation"
 SPEC = ROOT / "experiments/bound_relaxation.yaml"
 
 
@@ -63,13 +64,16 @@ def build_jobs(spec: dict, stages: list[str]) -> list[Job]:
                 ("adaptive", dict(bound_policy="adaptive", epsilon=eps, saturation=sat))
                 for eps, sat in product(design["epsilon"], design["saturation"])
             ]
-        for env, query, seed, budget, (variant, overrides) in product(
-            design["environments"], design["queries"], design["seeds"], design[mode], variants
-        ):
-            params = {**spec["common"], "batch_size": spec["batch_size"], **overrides}
-            jobs.append(
-                Job(stage, env, design["split"], query, seed, mode, budget, variant, params)
-            )
+        for env, queries in design["queries"].items():
+            # Only the reference horizon depends on the environment.
+            limits = design[mode]
+            if isinstance(limits, dict):
+                limits = limits[env]
+            for query, seed, budget, (variant, overrides) in product(
+                queries, design["seeds"], limits, variants
+            ):
+                params = {**spec["common"], "batch_size": spec["batch_size"], **overrides}
+                jobs.append(Job(stage, env, "test", query, seed, mode, budget, variant, params))
     return jobs
 
 
@@ -81,13 +85,13 @@ def _task(environment: str, split: str, query: int):
 
 def _identity(job: Job) -> str:
     task = _task(job.environment, job.split, job.query)
-    return run_id(build_config(task, AORRTC, job.seed, job.limit(), job.params))
+    return run_id(build_config(task, AORRTCStar, job.seed, job.limit(), job.params))
 
 
 def _run(job: Job) -> str:
     store = RunStore(ROOT / "results")
     task = _task(job.environment, job.split, job.query)
-    record = store.run(AORRTC, task, job.seed, job.limit(), **job.params)
+    record = store.run(AORRTCStar, task, job.seed, job.limit(), **job.params)
     return record["run_id"]
 
 
@@ -133,6 +137,7 @@ def export(jobs: list[Job], workers: int, *, spec: dict, out: Path, partial: boo
         row.pop("params")
         row.update(
             stage=job.stage,
+            map=QUERY_NAMES[job.environment][job.query],
             environment=job.environment,
             split=job.split,
             query=job.query,
@@ -155,17 +160,26 @@ def export(jobs: list[Job], workers: int, *, spec: dict, out: Path, partial: boo
         seen.add(rid)
         rows.append(row)
         if row["solved"]:
-            events.extend(
-                dict(run_id=rid, **{k: e[k] for k in ("time", "work", "cost", "kind")})
-                for e in history
-            )
-            if job.mode == "time" and job.budget == 1 and job.query == 0 and job.seed == 100:
+            task = _task(job.environment, job.split, job.query)
+            for event in history:
+                # The objective and geometric length generally rank paths differently.
+                length = path_length(task.space, np.asarray(event["path"]))
+                events.append(
+                    dict(
+                        run_id=rid,
+                        path_length=length,
+                        **{k: v for k, v in event.items() if k != "path"},
+                    )
+                )
+            row["path_length"] = events[-1]["path_length"]
+            if job.stage == "reference":
                 trajectories.append(
                     {
                         **{
                             k: row[k]
                             for k in (
                                 "run_id",
+                                "map",
                                 "environment",
                                 "split",
                                 "query",
@@ -182,9 +196,7 @@ def export(jobs: list[Job], workers: int, *, spec: dict, out: Path, partial: boo
     if rows:
         pd.DataFrame(rows).to_csv(out / "runs.csv", index=False)
         with gzip.GzipFile(str(out / "events.csv.gz"), "wb", mtime=0) as stream:
-            pd.DataFrame(events, columns=["run_id", "time", "work", "cost", "kind"]).to_csv(
-                stream, index=False
-            )
+            pd.DataFrame(events).to_csv(stream, index=False)
         _write_json(out, "trajectories.json", trajectories)
     if sensitivity:
         pd.DataFrame(sensitivity).to_csv(out / "sensitivity.csv", index=False)
@@ -215,14 +227,10 @@ def main() -> None:
     """Schedule unique jobs in a seeded order and resume from RunStore."""
     spec = yaml.safe_load(SPEC.read_text())
     parser = argparse.ArgumentParser(description=__doc__)
-    selection = parser.add_mutually_exclusive_group()
-    selection.add_argument(
+    parser.add_argument(
         "--stages", nargs="+", choices=list(spec["stages"]), default=list(spec["stages"])
     )
-    selection.add_argument(
-        "--panda-work", action="store_true", help="Separate exploratory Panda refinement check"
-    )
-    parser.add_argument("--workers", type=int, default=10)
+    parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--export-only", action="store_true")
     parser.add_argument(
         "--partial", action="store_true", help="Allow an incomplete export during a run"
@@ -230,13 +238,6 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     out = OUT
-    if args.panda_work:
-        # At one second adaptive slack never activated on Panda. Keep a
-        # separate, explicitly post-hoc comparison on the held-out work grid.
-        spec["stages"] = {"panda_work": {**spec["stages"]["heldout"], "environments": ["panda"]}}
-        spec["variants"] = {k: spec["variants"][k] for k in ("original", "strict", "adaptive")}
-        args.stages = list(spec["stages"])
-        out = OUT / "panda_work"
     if args.workers < 1:
         parser.error("--workers must be positive")
     if len(set(args.stages)) != len(args.stages):
@@ -253,7 +254,7 @@ def main() -> None:
         return
     if not args.export_only and pending:
         # Interleave environments and policies to reduce temporal machine-load bias.
-        np.random.default_rng(20261212).shuffle(pending)
+        np.random.default_rng(20261215).shuffle(pending)
         start = time.perf_counter()
         with ProcessPoolExecutor(max_workers=args.workers) as pool:
             futures = {pool.submit(_run, job): job for job in pending}

@@ -3,10 +3,17 @@
 import numpy as np
 import pytest
 
+from planbench.core.objective import WeightedPathLengthObjective
 from planbench.core.planner import Budget, BudgetTracker
 from planbench.core.validate import validate_path
 from planbench.envs import make_moonwalker_task
-from planbench.planners import AORRTC, AdaptiveRelaxation, StagnationRelaxation
+from planbench.planners import (
+    AORRTC,
+    AdaptiveRelaxation,
+    AORRTCParams,
+    AORRTCStar,
+    StagnationRelaxation,
+)
 
 
 def test_stagnation_is_a_single_pulse_even_when_no_path_improves() -> None:
@@ -155,3 +162,33 @@ def test_expired_deadline_excludes_late_valid_paths(monkeypatch) -> None:
     monkeypatch.setattr(planner.tracker, "elapsed", lambda: 0.101)
     planner._accept(np.array([task.start, task.goal]), 8.0, float("inf"))
     assert not planner.events
+
+
+def test_refinement_stops_on_objective_bound_instead_of_configuration_distance() -> None:
+    """The objective may have smaller units than distance, as on Panda."""
+    task = make_moonwalker_task(flat=True, obstacles=((0.0, 0.0, 0.5),))
+    task.objective = WeightedPathLengthObjective(
+        task.space, weights=[0.25, 0.25], estimator_weights=[0.25, 0.25]
+    )
+    result = AORRTCStar(task, seed=3, batch_size=25).solve(Budget(max_work=300))
+    assert result.solved
+    assert task.objective.heuristic(task.start, task.goal) < result.best_cost
+    assert result.best_cost < task.space.distance(task.start, task.goal)
+    assert result.stats.batches > 0 and result.status != "lower_bound"
+
+
+def test_named_variant_retains_bound_parameters_and_event_cost_counters() -> None:
+    """The shared params API and the runner's keyword API give identical traces."""
+    task = make_moonwalker_task()
+    settings = dict(bound_policy="adaptive", epsilon=0.1, batch_size=32, saturation=3)
+    budget = Budget(max_work=500)
+    structured = AORRTCStar(task, seed=7, params=AORRTCParams(**settings)).solve(budget)
+    keywords = AORRTCStar(task, seed=7, **settings).solve(budget)
+    assert structured.stats.relaxation_activations == keywords.stats.relaxation_activations > 0
+    assert [(e.work, e.cost) for e in structured.events] == [
+        (e.work, e.cost) for e in keywords.events
+    ]
+    for event in structured.events:
+        assert 0 < event.edge_cost_calls <= structured.stats.edge_cost_calls
+        assert 0 < event.integral_evals <= structured.stats.integral_evals
+        assert 0 <= event.edge_bound_calls <= structured.stats.edge_bound_calls
