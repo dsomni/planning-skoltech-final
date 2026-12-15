@@ -187,3 +187,43 @@ def test_simplify_path_keeps_the_goal_when_the_budget_ends() -> None:
     )
     validation = validate_path(task.space, task.objective, short, start=task.start, goal=task.goal)
     assert validation.valid, validation.reason
+
+
+def test_aortc_new_switches_default_to_shared_behaviour() -> None:
+    """The new sampling/resampling parameters must not change the default algorithm."""
+    task = make_moonwalker_task(flat=True, obstacles=((0.0, 0.0, 0.5),))
+    default = AORRTC(task, seed=0, range=0.5).solve(Budget(max_work=300))
+    explicit = AORRTC(
+        task,
+        seed=0,
+        range=0.5,
+        params=AORRTCParams(
+            range=0.5,
+            sampler="rejection",
+            resample=True,
+            resample_in_connect=True,
+        ),
+    ).solve(Budget(max_work=300))
+    assert [(event.work, event.cost) for event in default.events] == [
+        (event.work, event.cost) for event in explicit.events
+    ]
+    _assert_valid(task, explicit)
+
+    # Direct sampling and the resampling switch are explicit experiments, not
+    # changes to the default planner.
+    direct = AORRTC(task, seed=1, range=0.5, sampler="direct").solve(Budget(max_work=300))
+    _assert_valid(task, direct)
+    no_resample = AORRTC(
+        task,
+        seed=1,
+        range=0.5,
+        params=AORRTCParams(range=0.5, sampler="direct", resample=False),
+    ).solve(Budget(max_work=300))
+    _assert_valid(task, no_resample)
+
+
+def test_invalid_sampler_rejected() -> None:
+    import pytest
+
+    with pytest.raises(ValueError):
+        AORRTCParams(sampler="not-a-sampler")

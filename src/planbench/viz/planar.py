@@ -55,7 +55,7 @@ def plot_task(
     if show_goal:
         ax.plot(*task.goal[:2], "*", color="tab:red", markersize=14, zorder=7, label="goal")
     ax.set_title(title or task.name)
-    place_legend_below(fig, ax)
+    place_legend_below(fig, ax, bottom=0.08)
     return fig
 
 

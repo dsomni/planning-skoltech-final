@@ -52,12 +52,21 @@ class AORRTCParams:
     metric_alpha: float = 1.0
     cost_mode: str = "exact"
     estimate_mode: str = "bound"
+    # Informed sampling: "rejection" keeps the original dev behaviour;
+    # "direct" draws inside the start-goal ellipsoid (for Euclidean path length).
+    sampler: str = "rejection"
+    # Cheaper-parent resampling (lines 27-32). Both switches default to True so
+    # the default AORRTC algorithm is identical to the pre-parameter version.
+    resample: bool = True
+    resample_in_connect: bool = True
 
     def __post_init__(self) -> None:
         if self.cost_mode not in {"exact", "estimate"}:
             raise ValueError("cost_mode must be 'exact' or 'estimate'")
         if self.estimate_mode not in {"bound", "exact"}:
             raise ValueError("estimate_mode must be 'bound' or 'exact'")
+        if self.sampler not in {"rejection", "direct"}:
+            raise ValueError("sampler must be 'rejection' or 'direct'")
 
 
 def _resolve_aorttc_params(params: AORRTCParams | None, overrides: dict[str, Any]) -> AORRTCParams:
@@ -108,6 +117,65 @@ def make_bound_policy(spec: str | Any) -> Any:
     raise ValueError(f"unknown bound policy {spec!r}")
 
 
+def sample_unit_ball(dim: int, rng: np.random.Generator) -> NDArray[np.float64]:
+    """Draw a uniform point inside the unit ball in ``dim`` dimensions."""
+    # The normal distribution is isotropic, so normalising gives a uniform direction.
+    direction = rng.standard_normal(dim)
+    direction /= np.linalg.norm(direction)
+    # The volume of a ball grows with r**dim, so the radius needs the dim-th root.
+    radius = rng.random() ** (1.0 / dim)
+    return radius * direction
+
+
+def sample_informed(
+    space: Any,
+    x_a: State,
+    x_b: State,
+    c_max: float,
+    rng: np.random.Generator,
+    budget: Any = None,
+    *,
+    sampler: str = "rejection",
+    heuristic: Any = None,
+) -> State | None:
+    """Draw a state that can still lie on a path cheaper than ``c_max``.
+
+    ``rejection`` checks the straight-line lower bound from both roots, while
+    ``direct`` draws inside the start-goal ellipsoid. Direct sampling assumes a
+    Euclidean space metric, as in the original study. ``budget`` is optional so
+    that the helper can also be used for sampling diagnostics.
+    """
+    h = heuristic if heuristic is not None else (lambda a, b: space.distance(a, b))
+
+    if sampler == "direct" and c_max < INF:
+        d = space.distance(x_a, x_b)
+        if c_max <= d:  # no state is cheaper than the straight line between the roots
+            return None
+        semi_axes = np.full(space.dim, np.sqrt(c_max**2 - d**2) / 2.0)
+        semi_axes[0] = c_max / 2.0
+        rotation = np.eye(space.dim)
+        rotation[:, 0] = (x_b - x_a) / d
+        rotation, _ = np.linalg.qr(rotation)
+        centre = (x_a + x_b) / 2.0
+        while budget is None or not budget.exhausted():
+            candidate = centre + rotation @ (semi_axes * sample_unit_ball(space.dim, rng))
+            if space.contains(candidate):
+                return candidate
+            if budget is not None:
+                budget.tick()
+        return None
+
+    while budget is None or not budget.exhausted():
+        candidate = sample_valid(space, rng)
+        if candidate is not None and (
+            c_max == INF or h(x_a, candidate) + h(x_b, candidate) < c_max
+        ):
+            return candidate
+        if budget is not None:
+            budget.tick()
+    return None
+
+
 class AORRTC(Planner):
     """Anytime cost-bounded bidirectional search."""
 
@@ -138,11 +206,17 @@ class AORRTC(Planner):
             metric_alpha=config.metric_alpha,
             cost_mode=config.cost_mode,
             estimate_mode=config.estimate_mode,
+            sampler=config.sampler,
+            resample=config.resample,
+            resample_in_connect=config.resample_in_connect,
         )
         self.params = config
         self.range = float(config.range)
         self.simplify = bool(config.simplify)
         self.simplify_iters = int(config.simplify_iters)
+        self.sampler = config.sampler
+        self.resample = bool(config.resample)
+        self.resample_in_connect = bool(config.resample_in_connect)
         self.bound_policy = make_bound_policy(config.bound_policy)
         from planbench.core.metric import NeighborMetric
 
@@ -247,7 +321,7 @@ class AORRTC(Planner):
         if connect_mode and cost_bounded and g_new + self._estimate(new_state, target) >= budget:
             return TRAPPED, -1, INF
 
-        if cost_bounded:
+        if cost_bounded and self.resample and (self.resample_in_connect or not connect_mode):
             # After a vertex is added, resample a tighter cost budget and look
             # for a cheaper parent at the same endpoint (lines 27-32).
             g_hat = self.task.objective.heuristic(root, new_state)
@@ -305,6 +379,28 @@ class AORRTC(Planner):
     ) -> tuple[State, float] | None:
         """Valid sample plus its sampled cost budget (inf when unbounded)."""
         space = self.task.space
+        if self.sampler == "direct" and cost_bounded and cmax < INF:
+            while not self._exhausted():
+                q = sample_informed(
+                    space,
+                    root,
+                    other_root,
+                    cmax,
+                    self.rng,
+                    self.tracker,
+                    sampler="direct",
+                    heuristic=self.task.objective.heuristic,
+                )
+                if q is None:
+                    return None
+                g_hat = self.task.objective.heuristic(root, q)
+                h_hat = self.task.objective.heuristic(other_root, q)
+                slack = cmax - g_hat - h_hat
+                if slack <= 0.0:
+                    continue
+                c_sample = g_hat + self.rng.uniform(0.0, slack)
+                return q, c_sample
+            return None
         for _ in range(1000):
             if self._exhausted():
                 return None

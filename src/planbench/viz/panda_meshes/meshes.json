@@ -1,0 +1,92 @@
+[
+  {
+    "file": "link0.stl",
+    "link": "link0",
+    "rgb": [
+      0.9,
+      0.92,
+      0.94
+    ]
+  },
+  {
+    "file": "link1.stl",
+    "link": "link1",
+    "rgb": [
+      0.9,
+      0.92,
+      0.94
+    ]
+  },
+  {
+    "file": "link2.stl",
+    "link": "link2",
+    "rgb": [
+      0.9,
+      0.92,
+      0.94
+    ]
+  },
+  {
+    "file": "link3.stl",
+    "link": "link3",
+    "rgb": [
+      0.9,
+      0.92,
+      0.94
+    ]
+  },
+  {
+    "file": "link4.stl",
+    "link": "link4",
+    "rgb": [
+      0.9,
+      0.92,
+      0.94
+    ]
+  },
+  {
+    "file": "link5.stl",
+    "link": "link5",
+    "rgb": [
+      0.9,
+      0.92,
+      0.94
+    ]
+  },
+  {
+    "file": "link6.stl",
+    "link": "link6",
+    "rgb": [
+      0.9,
+      0.92,
+      0.94
+    ]
+  },
+  {
+    "file": "link7.stl",
+    "link": "link7",
+    "rgb": [
+      0.9,
+      0.92,
+      0.94
+    ]
+  },
+  {
+    "file": "hand.stl",
+    "link": "hand",
+    "rgb": [
+      0.9,
+      0.92,
+      0.94
+    ]
+  },
+  {
+    "file": "finger.stl",
+    "link": "finger",
+    "rgb": [
+      0.9,
+      0.92,
+      0.94
+    ]
+  }
+]

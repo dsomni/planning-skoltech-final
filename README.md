@@ -10,9 +10,10 @@ MotionBenchMaker Panda backend.
 
 **Status:** Phases 0–3 are implemented: three environments (Moonwalker, SE(2)
 piano, Panda), Python RRT-Connect and AORRTC, the terrain-cost patch, an OMPL
-oracle, three executed cost notebooks, and two map-construction notebooks.
-Phase 4 (bound-relaxation, neighbour-metric and clearance sweeps) is next; the
-seams are already in place.
+oracle, three executed cost notebooks, two map-construction notebooks, and the
+AORRTC study (explanation, Panda ablation, moonwalker comparison). Phase 4
+(bound-relaxation, neighbour-metric and clearance sweeps) is next; the seams
+are already in place.
 
 ---
 
@@ -118,9 +119,13 @@ interface:
 from planbench.envs import load_se2_map, make_se2_task_from_map
 from planbench.envs.mbm import make_mbm_task
 
-piano = make_se2_task_from_map(load_se2_map("hard"), rotation_weight=2.0)
+piano = make_se2_task_from_map(load_se2_map("slalom"), rotation_weight=6.0)
 panda = make_mbm_task(
-    "box", 1, true_cost="joint_weighted", estimator="path_length", rotation_weight=2.0
+    "table_pick",
+    2,
+    true_cost="end_effector",
+    estimator="end_effector_endpoint",
+    rotation_weight=2.0,
 )
 ```
 
@@ -181,7 +186,7 @@ src/planbench/
   eval/        run store, harness, metrics, statistics
   viz/         2-D/3-D plots, animations, report helpers
 scripts/       data fetch and notebook builder
-notebooks/     cost experiments and map-construction notebooks
+notebooks/     cost experiments, map-construction notebooks and the AORRTC study
 tests/         analytic, planner, store and parity tests
 docs/          experiment protocol, decisions
 results/       generated runs (ignored) and frozen figures/summary
@@ -208,7 +213,7 @@ experiments/   reserved for Phase-4 YAML experiment configs
 | Module | Task |
 |---|---|
 | `moonwalker.py` | 2-D point robot on one or more rotated anisotropic Gaussian hills; legacy proposal benchmark plus editable `MoonwalkerMap`/JSON maps; terrain or path-length objective; `MoonwalkerTask` supplies the environment-specific path renderers |
-| `se2_piano.py` | Rigid rectangle in an editable SE(2) arena (`easy`, `medium`, `hard` maps); wrapped angle, r-weighted metric, `rotation_weight` objective with unit-weight estimator |
+| `se2_piano.py` | Rigid rectangle in an editable SE(2) arena (`slalom` map with door-vs-bypass routes); wrapped angle, r-weighted metric, `rotation_weight` objective with unit-weight estimator |
 | `mbm/` | Panda 7-DoF MotionBenchMaker backend: URDF parser/FK/Jacobian, primitive scene loader, analytic sphere-vs-primitive collision, task factory, weighted-joint and end-effector objectives |
 | `map_io.py` | shared map-bundle path resolution and JSON save/load for editable environments |
 
@@ -217,7 +222,7 @@ experiments/   reserved for Phase-4 YAML experiment configs
 | Module | Contents |
 |---|---|
 | `rrt_connect.py` | Bidirectional satisficing RRT-Connect (+ optional shortcutting) |
-| `aorttc.py` | Anytime AORRTC: augmented NN, sampled cost budgets, parent resampling, informed rejection sampling. Parameters are grouped in the frozen `AORRTCParams` dataclass. Named variants: `AORRTC-r` stores `c_hat` (published pseudocode), `AORRTC-rs` uses the exact cost as estimator, `AORRTC*` stores exact `c` (terrain patch). `AORRTCVanilla`/`AORRTCTerrain` are compatibility aliases; `StrictBound`/`FixedRelaxation`/`StagnationRelaxation` |
+| `aorttc.py` | Anytime AORRTC: augmented NN, sampled cost budgets, parent resampling, informed sampling. Parameters are grouped in the frozen `AORRTCParams` dataclass; `sampler` selects rejection or direct ellipsoid sampling, and `resample`/`resample_in_connect` switch the cheaper-parent search (defaults reproduce the original shared planner). Named variants: `AORRTC-r` stores `c_hat` (published pseudocode), `AORRTC-rs` uses the exact cost as estimator, `AORRTC*` stores exact `c` (terrain patch). `AORRTCVanilla`/`AORRTCTerrain` are compatibility aliases; `StrictBound`/`FixedRelaxation`/`StagnationRelaxation` |
 | `ompl_adapter.py` | Optional OMPL oracle wrapper (`RRTConnect`, `RRTstar`, `AORRTC`), the `AORRTC-i` stock-OMPL baseline, and `RRT-Connect-i`; not for timing comparisons |
 | `common.py` | `steer`, valid sampling, path joining |
 
@@ -237,19 +242,21 @@ experiments/   reserved for Phase-4 YAML experiment configs
 |---|---|
 | `planar.py` | environment/path/tree plots and 2-D animations |
 | `moonwalker.py` | editable-map heatmap, path/GIF overlay, filled-obstacle 3-D surface |
+| `panda_video.py` | MuJoCo path videos for the `table_pick` Panda task, rendered from stored solution events |
 | `legend.py` | shared multi-column legends below axes |
 | `anytime.py` | median + IQR cost-vs-time curves, solve-rate bars |
 | `scene3d.py` | plotly 3-D Panda scene, obstacles, robot spheres, path |
 | `report.py` | reusable result tables, cost-time curves, path artifacts, and accounting bars |
+| `aorrtc_ablation/` | study-local reference implementation, checks, runners, tables, figures and animation scripts for Notebooks 04–06 |
 
 ### Other directories
 
 | Path | Purpose |
 |---|---|
 | [`scripts/`](scripts/README.md) | `fetch_mbm.py`, `build_notebooks.py` |
-| [`notebooks/`](notebooks/README.md) | Moonwalker, SE(2) piano, and Panda cost experiments plus their map constructors |
+| [`notebooks/`](notebooks/README.md) | Moonwalker, SE(2) piano, and Panda cost experiments, their map constructors, and the AORRTC study |
 | `tests/` | geometry/cost/wrapping, planner invariants, store, MBM, OMPL parity |
-| `docs/` | [protocol](docs/experiment-protocol.md), [decisions](docs/decisions.md) |
+| `docs/` | [protocol](docs/experiment-protocol.md), [decisions](docs/decisions.md), [AORRTC study](docs/aorrtc_study.md) |
 | `materials/` | paper/proposals; see [`materials/reference_implementations/README.md`](materials/reference_implementations/README.md) for provenance |
 | `progress/` | per-person notes; see [`progress/README.md`](progress/README.md) |
 | `experiments/` | reserved for Phase-4 YAML configs; current experiments are notebooks |
@@ -304,6 +311,7 @@ planner:
 |---|---|
 | bound relaxation | `AORRTC(bound_policy=...)` (`StrictBound`, `FixedRelaxation`, `StagnationRelaxation`) |
 | neighbour ranking | `NeighborMetric(p, alpha)` |
+| informed sampling and parent resampling | `AORRTCParams(sampler=..., resample=..., resample_in_connect=...)` |
 | cost model (terrain, clearance, weighted joint, end-effector twist) | `Objective` (including its admissible `heuristic`) |
 | geometry (SE(2), joint space) | `Space` |
 
@@ -318,11 +326,14 @@ validation).
 
 | Notebook | Task | Planners / extras |
 |---|---|---|
-| [`notebooks/001_moonwalker_construct.ipynb`](notebooks/001_moonwalker_construct.ipynb) | Editable Moonwalker maps | Heatmap, Plotly 3-D view, map-bundle save/load |
-| [`notebooks/01_moonwalker_cost.ipynb`](notebooks/01_moonwalker_cost.ipynb) | Three saved Moonwalker maps | AORRTC-i/r/rs/*, RRT-Connect-i/RRT-Connect, generic result helpers, curves, count bars, environment-rendered paths/GIFs/3-D |
-| [`notebooks/002_piano_construct.ipynb`](notebooks/002_piano_construct.ipynb) | Three editable SE(2) piano maps | Map previews, map-bundle save/load |
-| [`notebooks/02_piano_cost.ipynb`](notebooks/02_piano_cost.ipynb) | Saved piano maps, true rotation weight 2 and unit-weight estimator | AORRTC-i/r/rs/*, RRT-Connect-i/RRT-Connect, curves, paths |
-| [`notebooks/03_panda_cost.ipynb`](notebooks/03_panda_cost.ipynb) | Seven MotionBenchMaker Panda scenes, two rotation-weighted settings | AORRTC-i/r/rs/*, RRT-Connect-i/RRT-Connect, curves, integral-setting accounting |
+| [`notebooks/001_moonwalker_construct.ipynb`](notebooks/001_moonwalker_construct.ipynb) | Three editable Moonwalker maps, generated sequentially | Heatmap, Plotly 3-D view, map-bundle save/load |
+| [`notebooks/01_moonwalker_cost.ipynb`](notebooks/01_moonwalker_cost.ipynb) | Three saved Moonwalker maps | AORRTC-i/r/rs/*, RRT-Connect, generic result helpers, curves, count bars, environment-rendered paths/GIFs/3-D |
+| [`notebooks/002_piano_construct.ipynb`](notebooks/002_piano_construct.ipynb) | One editable SE(2) piano map (`slalom`) | Map previews, map-bundle save/load |
+| [`notebooks/02_piano_cost.ipynb`](notebooks/02_piano_cost.ipynb) | Saved `slalom` piano map, true rotation weight 6 and unit-weight estimator | AORRTC-i/r/rs/*, RRT-Connect, curves, paths |
+| [`notebooks/03_panda_cost.ipynb`](notebooks/03_panda_cost.ipynb) | One MotionBenchMaker Panda task (`table_pick`) at query index 2, end-effector cost | AORRTC-i/r/rs/*, curves, cost accounting, path videos |
+| [`notebooks/04_aorrtc_understanding.ipynb`](notebooks/04_aorrtc_understanding.ipynb) | Study-local AORRTC reference implementation, built and checked step by step | 2-D discs, Panda box/1, study animations |
+| [`notebooks/05_panda_ablation.ipynb`](notebooks/05_panda_ablation.ipynb) | Panda ablation of the shared AORRTC switches | `sampler`, `resample`, `metric_alpha`, `simplify`; 15 problems × 10 seeds |
+| [`notebooks/06_moonwalker_comparison.ipynb`](notebooks/06_moonwalker_comparison.ipynb) | Shared team planners and shared-AORRTC configurations on the three moonwalker maps | 20 seeds, 10 s, OMPL references |
 
 Curated figures and animations are in `results/frozen/`; see
 [`results/frozen/README.md`](results/frozen/README.md) for a one-page summary.
@@ -338,6 +349,7 @@ Curated figures and animations are in `results/frozen/`; see
 | `table_pick` goals are invalid in the Panda backend | Caused by swapped cylinder dimensions (`[radius, length]` instead of MotionBenchMaker's `[length, radius]`). Fixed: 699 of 700 requests now have a collision-free start and goal. Runs on scenes with cylinders from before the fix need a rerun. |
 | OMPL RRTConnect reports an approximate solution on timeout | OMPL returns the start-tree prefix closest to the goal; the adapter treats it as a timeout because it does not reach the query. |
 | OMPL AORRTC exceeds its wall-clock limit on some Panda queries | Its internal simplification calls the Python collision checker and can overrun; actual wall time is recorded, and the Python planners are the timed comparison. |
+| Panda path videos fail with missing MuJoCo/ffmpeg | The `table_pick` path videos need the optional `mujoco` Python package and an `ffmpeg` binary (system or `imageio-ffmpeg`). |
 | `vamp-planner` / PyBullet installation fails | Not used. VAMP needs CMake/Eigen; PyBullet has no cp313 wheel. |
 | Notebook uses the wrong kernel | Reinstall `planbench` kernel (see Setup) or use `scripts/build_notebooks.py`. |
 

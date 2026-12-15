@@ -11,8 +11,8 @@
   and neighbour-metric seams; OMPL oracle adapter.
 - Three executed cost notebooks (Moonwalker, SE(2) piano, Panda) with tables,
   anytime curves, path figures, and map-construction notebooks for Moonwalker
-  and piano. The Panda notebook compares a weighted-joint objective and an
-  integral end-effector-twist objective, each with an admissible estimator.
+  and piano. The Panda notebook uses the `table_pick` task and the integral
+  end-effector-twist objective with an admissible estimator.
 
 ## Findings
 
@@ -28,17 +28,37 @@
 - Parent resampling in the AORRTC port originally created unvalidated rewired
   edges; fixed by checking motion validity for every cheaper parent. This was
   caught by independent validation on SE(2).
-- The hard piano map exposed a shortcutting truncation when the time budget
+- A piano experiment exposed a shortcutting truncation when the time budget
   expired inside greedy vertex reduction; the simplifier now keeps the
   untouched suffix and a regression test preserves the endpoint.
 - Stock OMPL RRTConnect returns an approximate start-tree prefix on timeout.
   The adapter treats a path that does not reach the query as a timeout; the
-  hard piano maps also trigger OMPL AORRTC's zero-length simplification case at
-  some queries, so the Panda development query was moved to index 2.
+  Panda development query was moved to index 2 to avoid OMPL AORRTC's
+  zero-length simplification case at `table_pick` index 1.
+- The piano task was redesigned from single-route corridors to the `slalom`
+  map with competing door and bypass routes, so unit-weight and rotation-weighted
+  objectives select different homotopy classes. The piano notebook keeps the
+  stock OMPL `AORRTC-i` reference on the door route by passing a piano-only
+  `validity_resolution=1e-3`; `AORRTC-r` is left as the published accounting
+  variant and is not a clean unit-metric baseline.
 - The named variants are explicit classes (`AORRTC-i`, `AORRTC-r`, `AORRTC-rs`,
   `AORRTC*`, plus `RRT-Connect-i`/`RRT-Connect` references); `RunStats` records
   `edge_cost_calls`, `edge_bound_calls`, and `integral_evals`, and each
-  `SolutionEvent` snapshots those counters for the final-best window.
+  `SolutionEvent` snapshots those counters for the final-best window. The
+  notebook experiments use `AORRTC-i` as the stock-OMPL path-length reference;
+  `RRT-Connect-i` remains available in the adapter API but is not part of the
+  notebook experiments.
+- The Panda experiment was reduced to the single `table_pick` task with the
+  end-effector objective only; result names no longer include the cost-setting
+  name, and the old seven-scene/two-setting artifacts were removed. The final
+  Panda comparison runs the four AORRTC variants at a 12 s budget, with both
+  RRT-Connect references removed; the `AORRTC-i` single event is still shown as
+  a star at the budget line when OMPL overruns the wall-clock limit.
+- Merged the other member's AORRTC study into the shared layout: notebooks
+  `04`–`06`, frozen outputs under `results/frozen/`, support code under
+  `src/planbench/viz/aorrtc_ablation/`, and `sampler`/`resample` switches on the
+  shared AORRTC with defaults that reproduce the existing planner. The cost
+  experiments and their artifacts are unchanged.
 
 ## Next (Phase 4)
 
@@ -46,4 +66,4 @@
   neighbour-metric sweeps on the moonwalker and SE(2) tasks.
 - Clearance objective on a 2-D obstacle task; report `(L, R)` pairs.
 - 20+ seeds, held-out queries, Clopper-Pearson solve rates and bootstrap CIs.
-- Scale the seven-scene Panda cost comparison beyond development query 1.
+- Extend the single-task Panda end-effector comparison to more scenes and seeds.

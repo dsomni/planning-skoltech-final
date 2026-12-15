@@ -49,8 +49,31 @@ When adding an environment:
 - add an analytic test (flat map, straight line, angle wrap, known optimum);
 - add a registry entry and a notebook section, not a new harness.
 
+## Experiments and results
+
+- Conduct experiments in notebooks under `notebooks/`, named
+  `<n>_<task>_<experiment_name>.ipynb` (for example
+  `01_moonwalker_cost.ipynb`).
+- Structure experiment notebooks like the cost notebooks: state the task and
+  query set, run through the shared `RunStore`/`run_experiment` helpers, then
+  present results tables, anytime curves, cost accounting, and path
+  visualisations.
+- Store the corresponding frozen outputs in
+  `results/frozen/<task>_<experiment>_<subtask/map name>/`, one directory per
+  task/experiment/subtask or map (for example
+  `results/frozen/moonwalker_cost_mountain/` and
+  `results/frozen/panda_cost_table_pick/`).
+- Define reusable visualisation functions in `src/planbench/viz/*` and call
+  them from notebooks. Do not define custom visualisation functions inside
+  notebooks; extend the shared helpers instead.
+- Use the planners from `src/planbench/planners/`. If an experiment needs
+  different behaviour, add a parameter to the existing planner rather than
+  duplicating a planner implementation (in a notebook or elsewhere).
+
 ## Reporting
 
-Numbers in notebooks must come from `RunStore` (do not inline ad-hoc loops), and
-must state the budget (time and work), number of seeds, and task/query set. Use
-medians with confidence intervals, not single runs.
+- Each member must keep a clear report under `report/<scope>_<name>/` (for
+  example `report/cost_dmitry/`), covering their contribution and results.
+- Numbers in notebooks must come from `RunStore` (do not inline ad-hoc loops),
+  and must state the budget (time and work), number of seeds, and task/query set.
+  Use medians with confidence intervals, not single runs.
