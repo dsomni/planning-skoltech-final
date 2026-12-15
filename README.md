@@ -11,9 +11,44 @@ MotionBenchMaker Panda backend.
 **Status:** Phases 0–3 are implemented: three environments (Moonwalker, SE(2)
 piano, Panda), Python RRT-Connect and AORRTC, the terrain-cost patch, an OMPL
 oracle, three executed cost notebooks, two map-construction notebooks, and the
-AORRTC study (explanation, Panda ablation, moonwalker comparison). Phase 4
-(bound-relaxation, neighbour-metric and clearance sweeps) is next; the seams
-are already in place.
+AORRTC study (explanation, Panda ablation, moonwalker comparison). The [Phase 4 cost-bound study](progress/duvan.md)
+compares seven search schedules on the same five queries as notebooks 01–03.
+The neighbour-metric and clearance sweeps remain separate work.
+
+## Phase 4 · Does a looser search bound pay off?
+
+**Keep the uncapped strict schedule for cost on these five queries.** It
+achieved the lowest median cost of seven policies on every task. Adaptive
+relaxation occasionally turned longer paths into improvements, but it gave
+no consistent gain with the same 128-attempt restart limit. In Slalom,
+imposing the cap alone raised median paired cost by 32.03%.
+
+The study covers 3,136 unique trials. The 700 reference runs use 20 matched
+seeds per task and policy, with 10 seconds for the planar tasks and 12 for
+Panda. The table shows median paired savings. Negative values mean that
+adaptive paths cost more. Only the comparison with strict batches keeps the
+restart limit fixed.
+
+| Query | Adaptive vs strict batches | Adaptive vs uncapped | Paths passing finer checks, all policies |
+|---|---:|---:|---:|
+| Mountain | −0.04% | −4.64% | 140/140 |
+| Serpentine | −0.87% | −6.48% | 140/140 |
+| Labyrinth | −0.93% | −4.47% | 140/140 |
+| Slalom | 0.00% | −30.58% | 128/140 |
+| Panda table pick | 0.00% | −2.17% | 139/140 |
+
+The benchmark accepted all 700 final paths. A [finer check](results/frozen/07_bound_relaxation/geometry_summary.csv)
+accepted 687. On Slalom, 17/20 uncapped paths and 19/20 adaptive paths
+passed. The uncapped cost advantage persisted in the 16 jointly valid pairs.
+On Panda, the median paired difference fell to zero in the 19 surviving
+pairs. These are five fixed queries. The checks sample motions, and Panda
+omits self-collisions.
+
+[Read the PDF](report/relaxation_duvan/report.pdf) ·
+[Inspect the notebook](notebooks/07_bound_relaxation.ipynb) ·
+[Compare with strict batches](results/frozen/07_bound_relaxation/summary.csv) ·
+[Compare with the uncapped schedule](results/frozen/07_bound_relaxation/vs_original.csv) ·
+[Reproduce the study](experiments/README.md)
 
 ---
 
@@ -144,13 +179,17 @@ end-effector objectives.
 uv run python scripts/build_notebooks.py
 ```
 
-This regenerates all five notebooks from `scripts/build_notebooks.py`, executes
+This regenerates the five map and cost notebooks from `scripts/build_notebooks.py`, executes
 them with the `planbench` kernel (using cached runs where possible), and writes
 the executed notebooks back to `notebooks/`. Pass notebook names to rebuild only
 selected notebooks, and set `PLANBENCH_NOTEBOOK_BUDGET` for a smaller development
 execution budget while the written source keeps 10 s. To force a full rerun,
 remove `results/runs/` first. Curated figures and GIFs land in
 `results/frozen/`.
+
+Rebuild notebook 07 and its offline HTML copy from the committed results
+with `uv run python scripts/analyze_relaxation.py`. This study uses the
+[separate runner](experiments/README.md) to cache timed trials.
 
 You can also execute one notebook manually:
 
@@ -192,7 +231,7 @@ docs/          experiment protocol, decisions
 results/       generated runs (ignored) and frozen figures/summary
 materials/     paper, proposals, reference-implementation provenance
 progress/      per-person progress notes
-experiments/   reserved for Phase-4 YAML experiment configs
+experiments/   Phase 4 YAML design and reproduction instructions
 ```
 
 ### `core/` — the planner-facing contract
@@ -222,7 +261,7 @@ experiments/   reserved for Phase-4 YAML experiment configs
 | Module | Contents |
 |---|---|
 | `rrt_connect.py` | Bidirectional satisficing RRT-Connect (+ optional shortcutting) |
-| `aorttc.py` | Anytime AORRTC: augmented NN, sampled cost budgets, parent resampling, informed sampling. Parameters are grouped in the frozen `AORRTCParams` dataclass; `sampler` selects rejection or direct ellipsoid sampling, and `resample`/`resample_in_connect` switch the cheaper-parent search (defaults reproduce the original shared planner). Named variants: `AORRTC-r` stores `c_hat` (published pseudocode), `AORRTC-rs` uses the exact cost as estimator, `AORRTC*` stores exact `c` (terrain patch). `AORRTCVanilla`/`AORRTCTerrain` are compatibility aliases; `StrictBound`/`FixedRelaxation`/`StagnationRelaxation` |
+| `aorttc.py` | Anytime AORRTC: augmented NN, sampled cost budgets, parent resampling, informed sampling. Parameters are grouped in the frozen `AORRTCParams` dataclass; `sampler` selects rejection or direct ellipsoid sampling, and `resample`/`resample_in_connect` switch the cheaper-parent search (defaults reproduce the original shared planner). Named variants: `AORRTC-r` stores `c_hat` (published pseudocode), `AORRTC-rs` uses the exact cost as estimator, `AORRTC*` stores exact `c` (terrain patch). `AORRTCVanilla`/`AORRTCTerrain` are compatibility aliases; strict, fixed, stagnation and adaptive bounds |
 | `ompl_adapter.py` | Optional OMPL oracle wrapper (`RRTConnect`, `RRTstar`, `AORRTC`), the `AORRTC-i` stock-OMPL baseline, and `RRT-Connect-i`; not for timing comparisons |
 | `common.py` | `steer`, valid sampling, path joining |
 
@@ -259,7 +298,7 @@ experiments/   reserved for Phase-4 YAML experiment configs
 | `docs/` | [protocol](docs/experiment-protocol.md), [decisions](docs/decisions.md), [AORRTC study](docs/aorrtc_study.md) |
 | `materials/` | paper/proposals; see [`materials/reference_implementations/README.md`](materials/reference_implementations/README.md) for provenance |
 | `progress/` | per-person notes; see [`progress/README.md`](progress/README.md) |
-| `experiments/` | reserved for Phase-4 YAML configs; current experiments are notebooks |
+| `experiments/` | [Phase 4 design and reproduction instructions](experiments/README.md) |
 
 ---
 
@@ -309,7 +348,7 @@ planner:
 
 | Experimental axis | Seam |
 |---|---|
-| bound relaxation | `AORRTC(bound_policy=...)` (`StrictBound`, `FixedRelaxation`, `StagnationRelaxation`) |
+| bound relaxation | `AORRTCStar(task, bound_policy="adaptive", batch_size=128)` with strict, fixed, stagnation and adaptive alternatives |
 | neighbour ranking | `NeighborMetric(p, alpha)` |
 | informed sampling and parent resampling | `AORRTCParams(sampler=..., resample=..., resample_in_connect=...)` |
 | cost model (terrain, clearance, weighted joint, end-effector twist) | `Objective` (including its admissible `heuristic`) |
@@ -334,6 +373,7 @@ validation).
 | [`notebooks/04_aorrtc_understanding.ipynb`](notebooks/04_aorrtc_understanding.ipynb) | Study-local AORRTC reference implementation, built and checked step by step | 2-D discs, Panda box/1, study animations |
 | [`notebooks/05_panda_ablation.ipynb`](notebooks/05_panda_ablation.ipynb) | Panda ablation of the shared AORRTC switches | `sampler`, `resample`, `metric_alpha`, `simplify`; 15 problems × 10 seeds |
 | [`notebooks/06_moonwalker_comparison.ipynb`](notebooks/06_moonwalker_comparison.ipynb) | Shared team planners and shared-AORRTC configurations on the three moonwalker maps | 20 seeds, 10 s, OMPL references |
+| [`notebooks/07_bound_relaxation.ipynb`](notebooks/07_bound_relaxation.ipynb) | Seven cost-bound schedules on Mountain, Serpentine, Labyrinth, Slalom and Panda table pick | 20 seeds, 10 or 12 s, short deadlines and work caps |
 
 Curated figures and animations are in `results/frozen/`; see
 [`results/frozen/README.md`](results/frozen/README.md) for a one-page summary.

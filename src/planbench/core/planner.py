@@ -124,6 +124,11 @@ class RunStats:
     solved: bool = False
     valid_path: bool = True
     validation_reason: str = ""
+    batches: int = 0
+    relaxation_activations: int = 0
+    relaxed_candidates: int = 0
+    relaxed_improvements: int = 0
+    shortcut_time: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -184,6 +189,11 @@ class RunResult:
             "integral_evals": self.stats.integral_evals,
             "nodes_start": self.stats.nodes_start,
             "nodes_goal": self.stats.nodes_goal,
+            "batches": self.stats.batches,
+            "relaxation_activations": self.stats.relaxation_activations,
+            "relaxed_candidates": self.stats.relaxed_candidates,
+            "relaxed_improvements": self.stats.relaxed_improvements,
+            "shortcut_time": self.stats.shortcut_time,
             "wall_time": self.wall_time,
         }
 
@@ -235,9 +245,15 @@ class Planner(ABC):
         self._collision_checks += 1
         return self.task.space.is_motion_valid(a, b)
 
-    def _emit(self, path: NDArray[np.float64], kind: str = "improved") -> None:
+    def _emit(
+        self,
+        path: NDArray[np.float64],
+        kind: str = "improved",
+        *,
+        verified_cost: float | None = None,
+    ) -> None:
         """Record a solution if it is the first or a strict improvement."""
-        cost = self.task.objective.path_cost(path)
+        cost = self.task.objective.path_cost(path) if verified_cost is None else verified_cost
         if not np.isfinite(cost):
             return
         if self.events:
@@ -248,12 +264,17 @@ class Planner(ABC):
         else:
             kind = "initial"
         assert self.tracker is not None
+        elapsed = self.tracker.elapsed()
+        # A verified path completed after a deadline cannot improve cost@deadline.
+        deadline = self.tracker.budget.max_time
+        if verified_cost is not None and deadline is not None and elapsed > deadline:
+            return
         # Snapshot after scoring this path: the event's counters include the
         # true-cost calls used to evaluate the solution itself.
         counters = self.task.objective.counters()
         self.events.append(
             SolutionEvent(
-                time=self.tracker.elapsed(),
+                time=elapsed,
                 work=self.tracker.work,
                 cost=float(cost),
                 path=np.asarray(path, dtype=float),

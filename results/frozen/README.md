@@ -162,3 +162,11 @@ study-local explanation; Notebooks 05 and 06 use the shared
 | `panda_ablation/` | Panda ablation: runs, summary and figure |
 | `moonwalker_comparison/` | 20-seed moonwalker comparison on the latest maps |
 | `aorrtc_understanding/` | animations of the AORRTC study notebooks |
+
+## Cost-bound study on the shared tasks
+
+The [combined export](07_bound_relaxation/) contains the run and event
+tables, final reference trajectories, geometric checks, and comparisons
+against both strict controls. Map-specific outputs follow the same naming
+convention as the cost notebooks. See the [report](../../report/relaxation_duvan/report.pdf)
+and [reproduction guide](../../experiments/README.md).
