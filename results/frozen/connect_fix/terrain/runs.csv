@@ -1,0 +1,601 @@
+map,planner,seed,valid,cost,planar,first_time,cost_calls,run_id
+mountain,AORRTC*,0,True,13.6583,13.2375,0.011225,24474,22051699bf66d399
+mountain,AORRTC*,1,True,13.641,13.315,0.0113048,28825,cc687e94d3f12ac2
+mountain,AORRTC*,2,True,13.646,13.2656,0.011163,24542,953c679ddaeb1f57
+mountain,AORRTC*,3,True,13.6737,13.2228,0.0114653,28246,c53dad896abcf891
+mountain,AORRTC*,4,True,13.6547,13.261,0.0110274,38046,88b71f17f1750438
+mountain,AORRTC*,5,True,13.6473,13.2241,0.011571,25108,6db596c4e1c94fd5
+mountain,AORRTC*,6,True,13.6407,13.2341,0.0113955,30783,d3c5399829677a7f
+mountain,AORRTC*,7,True,13.6369,13.2944,0.0116441,30246,468a36c46971c1b2
+mountain,AORRTC*,8,True,13.6594,13.2837,0.0106093,30465,66e244ada5061728
+mountain,AORRTC*,9,True,13.6712,13.2362,0.0122408,30330,eab787243b6d6e77
+mountain,AORRTC*,10,True,13.663,13.2218,0.0112151,28046,1515fe0f98484135
+mountain,AORRTC*,11,True,13.6545,13.2543,0.0117639,24839,6c0281edbecad4c5
+mountain,AORRTC*,12,True,13.6509,13.218,0.0117248,25688,83d2592284608e7b
+mountain,AORRTC*,13,True,13.6375,13.3181,0.0111899,31265,95e56ae9ca6a9d80
+mountain,AORRTC*,14,True,13.6351,13.2501,0.0122634,33906,de79ee13aa717400
+mountain,AORRTC*,15,True,13.6547,13.2509,0.0118333,36421,0e5e7476cf2da79d
+mountain,AORRTC*,16,True,13.6522,13.2666,0.0128219,26724,861f1f29dda2fc3c
+mountain,AORRTC*,17,True,13.6323,13.297,0.0113774,31761,fc7ea3d072761f5e
+mountain,AORRTC*,18,True,13.6387,13.3222,0.0111002,29335,464f753f676355ca
+mountain,AORRTC*,19,True,13.6398,13.2564,0.0110035,30723,a6e273a068ae2533
+mountain,AORRTC-rs,0,True,13.711,13.2051,0.0121999,144867,69781253022961be
+mountain,AORRTC-rs,1,True,13.6517,13.2303,0.0114088,186839,e5a11e6088aabcbc
+mountain,AORRTC-rs,2,True,13.6497,13.2953,0.0111485,140496,b90f4c17d51f349a
+mountain,AORRTC-rs,3,True,13.6415,13.3179,0.0123728,156140,8fcbb71cd4d1bbc6
+mountain,AORRTC-rs,4,True,13.6643,13.3027,0.0113754,141892,2fea593c8b3ef0a6
+mountain,AORRTC-rs,5,True,13.7071,13.1771,0.0110289,155954,10d6a04619079eda
+mountain,AORRTC-rs,6,True,13.6461,13.3068,0.0113997,145431,e53e57855185d13c
+mountain,AORRTC-rs,7,True,13.6839,13.2687,0.0111128,166070,a42d683ca9e9f357
+mountain,AORRTC-rs,8,True,13.6875,13.2817,0.010609,168254,8f16dc4b032c604f
+mountain,AORRTC-rs,9,True,13.6494,13.3264,0.00801498,154785,8008a6c78489dcbb
+mountain,AORRTC-rs,10,True,13.6784,13.2127,0.0113721,165308,8ff3ffa873ad21d7
+mountain,AORRTC-rs,11,True,13.649,13.2412,0.0111463,194986,7ed5326c8e72b724
+mountain,AORRTC-rs,12,True,13.6688,13.2407,0.0114199,185721,0fda854154643201
+mountain,AORRTC-rs,13,True,13.6819,13.2278,0.0115071,145235,f682fe51afa486ee
+mountain,AORRTC-rs,14,True,13.6585,13.2495,0.0122469,148230,fe8f503c39d71558
+mountain,AORRTC-rs,15,True,13.7162,13.2299,0.0116889,138213,50928c2752f69a69
+mountain,AORRTC-rs,16,True,13.6527,13.2505,0.00869531,160437,61a8f04ba7fc0b2d
+mountain,AORRTC-rs,17,True,13.6921,13.3129,0.0113823,141323,37bc6371c764d167
+mountain,AORRTC-rs,18,True,13.6952,13.2367,0.0109715,164572,1793fe7b822a7d1a
+mountain,AORRTC-rs,19,True,13.6516,13.3193,0.0117016,183188,2bbd80fff0484933
+mountain,AORRTC-r,0,True,13.687,13.2984,0.0101154,11240,9211cfa9d4774626
+mountain,AORRTC-r,1,True,13.6876,13.2662,0.00970169,9777,a6b9e90bbad24e95
+mountain,AORRTC-r,2,True,13.6871,13.2715,0.0088552,8974,da175b5d71119abd
+mountain,AORRTC-r,3,True,13.6871,13.2793,0.00944917,10985,69b9d5907c52884d
+mountain,AORRTC-r,4,True,13.6868,13.2855,0.00879646,9089,8fb3f8ad7c3da972
+mountain,AORRTC-r,5,True,13.6874,13.2979,0.00945567,10851,3410dcea71397191
+mountain,AORRTC-r,6,True,13.6869,13.2969,0.00960797,10570,d5abc4a4a5e75895
+mountain,AORRTC-r,7,True,13.688,13.2968,0.00921985,11723,6c6165b8df9d99f9
+mountain,AORRTC-r,8,True,13.6871,13.2717,0.00923232,9429,d279e132eec8c09f
+mountain,AORRTC-r,9,True,13.6868,13.2814,0.00956246,12073,fc9d549fc8741b48
+mountain,AORRTC-r,10,True,13.6868,13.2818,0.00911877,10111,6570ce7ef6614e67
+mountain,AORRTC-r,11,True,13.6874,13.3082,0.00916425,7937,2aded378d859fed9
+mountain,AORRTC-r,12,True,13.6881,13.3069,0.00939337,8044,5cd661ef6e4a21bb
+mountain,AORRTC-r,13,True,13.6868,13.2949,0.00927149,11979,5a715ce553b8eb4e
+mountain,AORRTC-r,14,True,13.6872,13.2893,0.00980774,9948,e0f86a09f25affaa
+mountain,AORRTC-r,15,True,13.6867,13.2868,0.00941702,10689,44609f4e2df40c4e
+mountain,AORRTC-r,16,True,13.6868,13.2922,0.00999293,9412,92c240e94373db44
+mountain,AORRTC-r,17,True,13.6891,13.2788,0.00915301,8810,d3e623cb0ea2ff8b
+mountain,AORRTC-r,18,True,13.6868,13.288,0.0094893,11198,3ed8fc34fe2360aa
+mountain,AORRTC-r,19,True,13.6872,13.278,0.00957079,9682,a512863c5d944ed5
+mountain,RRT-Connect,0,True,14.4758,12.762,0.0218957,269,920021ebe6683f17
+mountain,RRT-Connect,1,True,14.3406,12.7798,0.026358,331,bb7cf531189b5eb5
+mountain,RRT-Connect,2,True,14.3931,12.7627,0.0260194,331,0fc5fa008bd3ae18
+mountain,RRT-Connect,3,True,14.4088,12.7575,0.0280488,334,4f275a053a35bf67
+mountain,RRT-Connect,4,True,14.3398,12.7798,0.0267847,331,08115e4f0dff2b5e
+mountain,RRT-Connect,5,True,14.4514,12.7458,0.0325426,316,e44d3ff9dc1c74da
+mountain,RRT-Connect,6,True,14.3487,12.7762,0.026795,331,b1189b2927351012
+mountain,RRT-Connect,7,True,14.4036,12.76,0.0263496,331,66d588899fdc77c0
+mountain,RRT-Connect,8,True,14.347,12.7866,0.0250913,317,69ed87d8c852e625
+mountain,RRT-Connect,9,True,14.4872,12.7633,0.0209591,251,f14359eec095d4d6
+mountain,RRT-Connect,10,True,14.3003,12.7917,0.0256017,331,c99f4ac9a5a79f6a
+mountain,RRT-Connect,11,True,14.4765,12.7392,0.0263036,331,b7583d4c19d861e2
+mountain,RRT-Connect,12,True,14.4575,12.7443,0.0267251,331,43d51f2378edeed8
+mountain,RRT-Connect,13,True,14.3804,12.7675,0.0263908,331,1e90997767923d1d
+mountain,RRT-Connect,14,True,14.4594,12.7437,0.026816,333,fbd367d1dfc20572
+mountain,RRT-Connect,15,True,14.392,12.764,0.0261276,331,5a2c74212ac26cf6
+mountain,RRT-Connect,16,True,14.4942,12.7388,0.02555,310,eff306d450c59167
+mountain,RRT-Connect,17,True,14.3484,12.7749,0.027155,331,a81f13b80df950f8
+mountain,RRT-Connect,18,True,14.4588,12.7556,0.0246332,302,5af9329d25862240
+mountain,RRT-Connect,19,True,14.4792,12.7385,0.0265831,332,c161d4bc281591a9
+mountain,AORRTC-i,0,True,14.4928,12.7351,10.0182,3,04f6bce036840563
+mountain,AORRTC-i,1,True,14.4885,12.7416,10.068,2,4c93d099dec5407f
+mountain,AORRTC-i,2,True,14.4943,12.7346,10.0895,2,6f2c8e582098a2f8
+mountain,AORRTC-i,3,True,14.4877,12.7364,10.05,2,331accd06a2d6423
+mountain,AORRTC-i,4,True,14.4942,12.7345,10.0893,3,4b6a45d10ce73972
+mountain,AORRTC-i,5,True,14.4929,12.7349,10.0412,2,347862f5859f15ae
+mountain,AORRTC-i,6,True,14.4946,12.7344,10.1207,2,d0a57befaae726ef
+mountain,AORRTC-i,7,True,14.4878,12.7366,10.1422,2,b69e5c8f1381043a
+mountain,AORRTC-i,8,True,14.4874,12.7363,10.0291,2,c6221370007416a2
+mountain,AORRTC-i,9,True,14.4944,12.7345,10.0826,3,2785641a581bc24e
+mountain,AORRTC-i,10,True,14.4929,12.7366,10.043,2,6c29e432711775c4
+mountain,AORRTC-i,11,True,14.4929,12.735,10.0412,2,4587b7628f3b35a9
+mountain,AORRTC-i,12,True,14.4942,12.7346,10.0434,2,50b59eca9ad58193
+mountain,AORRTC-i,13,True,14.4943,12.7344,10.0552,3,d6eaa10b72858345
+mountain,AORRTC-i,14,True,14.4931,12.7349,10.0841,2,d92bd588bd75a2b4
+mountain,AORRTC-i,15,True,14.4946,12.7345,10.0244,2,e90e87500f2f519b
+mountain,AORRTC-i,16,True,14.4941,12.7346,10.0555,2,f7cc0c0b092967ac
+mountain,AORRTC-i,17,True,14.495,12.7344,10.0526,2,fc03c1e22fe8196e
+mountain,AORRTC-i,18,True,14.4936,12.7363,10.0978,2,10bba8e15fc0dc62
+mountain,AORRTC-i,19,True,14.4926,12.7367,10.0301,2,b52394c648228d16
+mountain,RRT-Connect-i,0,True,14.8412,13.1339,0.112705,27,9c0a09fb2e79793e
+mountain,RRT-Connect-i,1,True,14.9127,13.1427,0.116475,27,03601c8b88f7bba3
+mountain,RRT-Connect-i,2,True,15.1217,13.4001,0.125881,27,e0e4ff572e8e6bc3
+mountain,RRT-Connect-i,3,True,14.8509,13.1148,0.100616,27,18411177a772d4c7
+mountain,RRT-Connect-i,4,True,15.4561,13.7843,0.165324,28,f55333a696f78b71
+mountain,RRT-Connect-i,5,True,14.8135,13.1328,0.112914,27,d92367cc4792086b
+mountain,RRT-Connect-i,6,True,15.2345,13.5351,0.160583,28,6b898bca45516c62
+mountain,RRT-Connect-i,7,True,14.7678,13.1049,0.108158,27,8b2e7118dca12557
+mountain,RRT-Connect-i,8,True,15.1438,13.384,0.118197,27,f1fbfd64f37eab6c
+mountain,RRT-Connect-i,9,True,14.9275,13.2062,0.138814,27,096e224cad5e947d
+mountain,RRT-Connect-i,10,True,15.2542,13.435,0.117806,27,83928d59ee57fa8c
+mountain,RRT-Connect-i,11,True,14.9207,13.1938,0.112912,27,f68838931361d4d9
+mountain,RRT-Connect-i,12,True,14.7279,12.9753,0.107479,26,fb210063eb44c500
+mountain,RRT-Connect-i,13,True,15.0507,13.427,0.133036,27,be02f58c38679749
+mountain,RRT-Connect-i,14,True,14.5582,12.8027,0.109286,26,41bd46ab63277f30
+mountain,RRT-Connect-i,15,True,15.0843,13.3323,0.113408,27,d7cc71b770bb4aef
+mountain,RRT-Connect-i,16,True,14.608,12.8881,0.108838,26,3fe7ea91dfbbb267
+mountain,RRT-Connect-i,17,True,14.9318,13.3297,0.124011,27,527cde841e909522
+mountain,RRT-Connect-i,18,True,14.9908,13.2707,0.122944,27,efa78458c267a114
+mountain,RRT-Connect-i,19,True,14.9248,13.2037,0.130393,27,70ac8b9c4360b1ea
+mountain,Notebook 05 configuration,0,True,13.6477,13.2606,0.0121489,26989,729051dbe65d94e8
+mountain,Notebook 05 configuration,1,True,13.6623,13.2295,0.0110995,24652,a9bfc2d1ff1d684d
+mountain,Notebook 05 configuration,2,True,13.6459,13.3543,0.0107116,20273,bfcb96228d102c6d
+mountain,Notebook 05 configuration,3,True,13.6568,13.1773,0.0125556,22994,102fee1c2a0504e3
+mountain,Notebook 05 configuration,4,True,13.6501,13.2227,0.0116202,25941,df9c06a7f67f4620
+mountain,Notebook 05 configuration,5,True,13.6394,13.2972,0.0123255,28273,645c74a8b2b83aa4
+mountain,Notebook 05 configuration,6,True,13.6712,13.2529,0.0115443,25762,cb9b6eee479720bd
+mountain,Notebook 05 configuration,7,True,13.6582,13.3294,0.0113474,24181,b6732331e374f907
+mountain,Notebook 05 configuration,8,True,13.6529,13.2457,0.0114734,23150,81ef71d8fa1ead38
+mountain,Notebook 05 configuration,9,True,13.6502,13.2028,0.0122205,20558,400ef1ba16af1fcb
+mountain,Notebook 05 configuration,10,True,13.6588,13.2247,0.011621,25557,7d57e509ed2d2bb9
+mountain,Notebook 05 configuration,11,True,13.6504,13.2106,0.0111915,27829,2495f77d157f0a88
+mountain,Notebook 05 configuration,12,True,13.6418,13.2782,0.011243,22464,7a81c2e04234cd0c
+mountain,Notebook 05 configuration,13,True,13.6562,13.2455,0.0116311,31106,bd3af12d574b4528
+mountain,Notebook 05 configuration,14,True,13.6435,13.2723,0.011306,31251,782af89341832849
+mountain,Notebook 05 configuration,15,True,13.6418,13.2726,0.0106287,23717,bc4e2d3530823eab
+mountain,Notebook 05 configuration,16,True,13.634,13.3252,0.0131039,27176,a4923338248a0e24
+mountain,Notebook 05 configuration,17,True,13.6341,13.319,0.0109345,31427,fd5de30daf34f027
+mountain,Notebook 05 configuration,18,True,13.6325,13.2583,0.00985345,31334,4e1ee4a87f6660d7
+mountain,Notebook 05 configuration,19,True,13.6436,13.3431,0.0117159,27524,40123cb38cfd74bd
+mountain,with cheaper parent,0,True,13.6417,13.2876,0.0119632,25385,8d20942a97d9dee6
+mountain,with cheaper parent,1,True,13.6629,13.2917,0.0113553,27147,77092666e96cf4e8
+mountain,with cheaper parent,2,True,13.659,13.2344,0.011614,30969,d6ef2a0a09f6a27c
+mountain,with cheaper parent,3,True,13.6695,13.2009,0.0127005,23746,73dc386c91024c2f
+mountain,with cheaper parent,4,True,13.6538,13.2648,0.0110531,26941,b7b07466bf94e2bb
+mountain,with cheaper parent,5,True,13.6459,13.2228,0.0111216,28677,c79b31fcda60ef1b
+mountain,with cheaper parent,6,True,13.645,13.2441,0.0109625,28332,a5dc9317b5048ed0
+mountain,with cheaper parent,7,True,13.6453,13.3623,0.0116182,25902,1656d7c68269dc96
+mountain,with cheaper parent,8,True,13.6467,13.3336,0.0114526,27863,345c3df2699527d4
+mountain,with cheaper parent,9,True,13.6405,13.2559,0.0111435,24716,4dc0d0bd2a9fef3b
+mountain,with cheaper parent,10,True,13.6424,13.2706,0.00750118,31914,54e75a4165b7422f
+mountain,with cheaper parent,11,True,13.6534,13.303,0.0104567,23767,73296e092c829b3c
+mountain,with cheaper parent,12,True,13.6359,13.2574,0.0108848,29434,451e418e9006e1bf
+mountain,with cheaper parent,13,True,13.633,13.3338,0.0116052,26637,8d80280b54741277
+mountain,with cheaper parent,14,True,13.6447,13.3378,0.0117719,28029,a73c9b9c7d07a425
+mountain,with cheaper parent,15,True,13.6308,13.2725,0.0113601,32999,be01143ee5f875b9
+mountain,with cheaper parent,16,True,13.6377,13.3113,0.0129959,29845,4549f06affb191ce
+mountain,with cheaper parent,17,True,13.6547,13.2927,0.0116972,28809,64860aa3315f9fed
+mountain,with cheaper parent,18,True,13.659,13.2731,0.0110954,24098,98203529bcf74063
+mountain,with cheaper parent,19,True,13.645,13.3443,0.0118978,29227,88f7a39d670d8e9e
+mountain,rejection sampling,0,True,13.6418,13.2535,0.0122344,25298,ca47e1b7ac7714e7
+mountain,rejection sampling,1,True,13.6465,13.3684,0.0117564,24941,0de1840f60541f53
+mountain,rejection sampling,2,True,13.6508,13.2966,0.0117142,31556,143cf92844e3ba34
+mountain,rejection sampling,3,True,13.6343,13.2974,0.011908,28912,db09718f673564aa
+mountain,rejection sampling,4,True,13.6595,13.2814,0.0115345,23534,30f30e085f58f1f5
+mountain,rejection sampling,5,True,13.6429,13.267,0.011341,23613,29a2af26c8001d18
+mountain,rejection sampling,6,True,13.6493,13.2133,0.0113137,28270,6c32fa4911cdfc58
+mountain,rejection sampling,7,True,13.6409,13.2718,0.0108356,27164,07a3a325ee641f52
+mountain,rejection sampling,8,True,13.6456,13.2095,0.0112774,23541,c400de6a42d7a167
+mountain,rejection sampling,9,True,13.6497,13.2672,0.0116006,23635,b9ec55c91f8f7d0f
+mountain,rejection sampling,10,True,13.6599,13.223,0.0104694,20482,a90028b1c1ce33c0
+mountain,rejection sampling,11,True,13.6436,13.3085,0.0107024,21417,23e81db4a1599907
+mountain,rejection sampling,12,True,13.6612,13.215,0.0112658,24385,524c0fcb56418565
+mountain,rejection sampling,13,True,13.6551,13.2581,0.0115159,25539,ea0c4f201bb92d39
+mountain,rejection sampling,14,True,13.6776,13.2382,0.0120321,28107,6a9ce00e3e67cd62
+mountain,rejection sampling,15,True,13.645,13.2308,0.0111103,30234,918e005b75237d7f
+mountain,rejection sampling,16,True,13.6557,13.2259,0.0130832,28550,9a07a611160617c1
+mountain,rejection sampling,17,True,13.6485,13.2683,0.0115937,28366,206925e876357bb3
+mountain,rejection sampling,18,True,13.6423,13.3005,0.0114552,30622,3a31329258f65627
+mountain,rejection sampling,19,True,13.6428,13.258,0.0116168,28343,91777c6d87da3bd5
+mountain,"rejection, cheaper parent",0,True,13.6583,13.2375,0.011695,25046,24cfe646e395acc4
+mountain,"rejection, cheaper parent",1,True,13.641,13.315,0.0108403,36385,bdedef47224c299e
+mountain,"rejection, cheaper parent",2,True,13.646,13.2656,0.011823,28246,3f06abc25f2a032e
+mountain,"rejection, cheaper parent",3,True,13.6737,13.2228,0.0111143,28708,445e55674cb92d40
+mountain,"rejection, cheaper parent",4,True,13.6547,13.261,0.0105316,39198,9e25dc2571294ff8
+mountain,"rejection, cheaper parent",5,True,13.6473,13.2241,0.0101471,25771,e23a01d2f50f45d2
+mountain,"rejection, cheaper parent",6,True,13.6407,13.2341,0.0113094,28764,a7299da141bb6d80
+mountain,"rejection, cheaper parent",7,True,13.6369,13.2944,0.011185,29889,44c453172daf3379
+mountain,"rejection, cheaper parent",8,True,13.6594,13.2837,0.011546,25488,862e426ae9546755
+mountain,"rejection, cheaper parent",9,True,13.6712,13.2362,0.0117311,30423,e4aa2f638916e816
+mountain,"rejection, cheaper parent",10,True,13.6437,13.3224,0.0111727,37278,af30676fbce543a7
+mountain,"rejection, cheaper parent",11,True,13.6545,13.2543,0.0113198,25514,aafb5999a3e4bec2
+mountain,"rejection, cheaper parent",12,True,13.6333,13.2304,0.0117182,33396,3c62dedfc8f8b968
+mountain,"rejection, cheaper parent",13,True,13.6375,13.3181,0.0112956,28276,d0352ceb2cc97fa7
+mountain,"rejection, cheaper parent",14,True,13.6351,13.2501,0.0117033,30241,3e2fddd6fd0083d1
+mountain,"rejection, cheaper parent",15,True,13.6547,13.2509,0.0114844,34346,d2275e546b9d9856
+mountain,"rejection, cheaper parent",16,True,13.6522,13.2666,0.01302,24148,f4279ac2221b5287
+mountain,"rejection, cheaper parent",17,True,13.6323,13.297,0.0111745,33376,5d1fb6de686e4fd1
+mountain,"rejection, cheaper parent",18,True,13.6387,13.3222,0.0121335,33598,20d096f648547ac3
+mountain,"rejection, cheaper parent",19,True,13.6398,13.2564,0.0117863,28614,9fce90589ed80224
+serpentine,AORRTC*,0,True,14.4263,14.0179,0.0197552,20179,4d4286b504513155
+serpentine,AORRTC*,1,True,14.4076,13.7954,0.0266693,27798,2e169e02f55dda54
+serpentine,AORRTC*,2,True,14.4009,13.8699,0.0278038,25561,4f781f7a28f8ff25
+serpentine,AORRTC*,3,True,14.395,13.9616,0.0316265,26425,37cdccd75b2018c5
+serpentine,AORRTC*,4,True,14.3907,13.9354,0.0268181,28569,d8ac95cfd0101426
+serpentine,AORRTC*,5,True,14.4027,13.884,0.0274453,23498,e654f057046671c9
+serpentine,AORRTC*,6,True,14.5083,14.003,0.0269258,20327,c278b6c18c4d698f
+serpentine,AORRTC*,7,True,14.4049,14.0098,0.027111,19379,ed76719af586ed66
+serpentine,AORRTC*,8,True,14.4249,13.8541,0.0265156,23385,aa81e273d155a126
+serpentine,AORRTC*,9,True,14.4145,14.0612,0.0318153,26244,35580ada0ce97acd
+serpentine,AORRTC*,10,True,14.4467,13.8405,0.0265281,23174,c8ea743b50d3b947
+serpentine,AORRTC*,11,True,14.4107,13.8515,0.0293681,25326,76b029fb881cfc32
+serpentine,AORRTC*,12,True,14.4404,13.8713,0.0295618,23795,6fa365b3a855a124
+serpentine,AORRTC*,13,True,14.4194,13.7534,0.0246127,25263,ae3eeb630880a966
+serpentine,AORRTC*,14,True,14.502,13.9373,0.0268731,22205,3979039d2250a95d
+serpentine,AORRTC*,15,True,14.4948,14.0859,0.032039,23262,3afa8497dcbf9473
+serpentine,AORRTC*,16,True,14.4594,13.9942,0.0317483,21942,efd199e744738967
+serpentine,AORRTC*,17,True,14.4605,13.9447,0.0258803,19157,5f57a1804d8cea3a
+serpentine,AORRTC*,18,True,14.477,13.871,0.0297037,25233,db8c414f81372565
+serpentine,AORRTC*,19,True,14.4883,13.953,0.0319188,20039,6d5d45ee0a477fc4
+serpentine,AORRTC-rs,0,True,14.6508,13.6344,0.0262264,61579,2b6e29dcfa7b5f60
+serpentine,AORRTC-rs,1,True,14.6577,13.6071,0.027719,49689,2cca09c95ff6a53a
+serpentine,AORRTC-rs,2,True,14.8161,13.5447,0.0268435,51236,0a8bdbe803c3bbc1
+serpentine,AORRTC-rs,3,True,14.6783,13.7479,0.0317244,50681,aa7616fd743e735b
+serpentine,AORRTC-rs,4,True,14.7225,13.6521,0.0266668,51881,c77073b6ba630f49
+serpentine,AORRTC-rs,5,True,14.4485,13.9438,0.0262402,57992,236a40a100ee26ab
+serpentine,AORRTC-rs,6,True,14.76,13.9292,0.0271015,52916,6f4ce001b2f46118
+serpentine,AORRTC-rs,7,True,14.5234,13.7463,0.0251999,52227,bdef9e13e71ecc25
+serpentine,AORRTC-rs,8,True,14.7081,13.8209,0.0262666,52460,21457479f526f5db
+serpentine,AORRTC-rs,9,True,14.5169,13.9132,0.0282581,64712,20a938a2f4d85ccc
+serpentine,AORRTC-rs,10,True,14.462,13.82,0.0268283,59070,aedad226985b5bd7
+serpentine,AORRTC-rs,11,True,14.7106,14.0209,0.0273086,60368,7a505d46e9bd008a
+serpentine,AORRTC-rs,12,True,14.6973,13.917,0.030652,50012,a90d995d1a8fb108
+serpentine,AORRTC-rs,13,True,14.6532,13.7878,0.0263196,51702,a46a70e52bf97409
+serpentine,AORRTC-rs,14,True,14.6927,13.8496,0.0261763,58815,ffb5de4a2deb2641
+serpentine,AORRTC-rs,15,True,14.7467,13.5071,0.0317275,53695,2a7713cbabeaa901
+serpentine,AORRTC-rs,16,True,14.7538,13.7406,0.0311332,51430,89bd0fc8ec956256
+serpentine,AORRTC-rs,17,True,14.7785,13.7259,0.0267422,51586,1944ffc08dabbcab
+serpentine,AORRTC-rs,18,True,14.644,13.5912,0.0287847,51221,532a3d8f8e7a07f8
+serpentine,AORRTC-rs,19,True,14.8895,13.4513,0.0318353,53103,f2dc621249afc6ad
+serpentine,AORRTC-r,0,True,14.4817,14.0496,0.0214297,8120,a9cb51d99e7a4144
+serpentine,AORRTC-r,1,True,14.4703,14.0515,0.021336,9351,475d145f6f71b711
+serpentine,AORRTC-r,2,True,14.4063,13.9095,0.021202,8735,f995bd9d70d0e9fa
+serpentine,AORRTC-r,3,True,14.4479,13.9115,0.0243232,9998,288faaaaed29fab3
+serpentine,AORRTC-r,4,True,14.4556,13.9223,0.0223621,8653,5e33ed7ceb635927
+serpentine,AORRTC-r,5,True,14.5175,14.1252,0.0206483,8121,d21a5e72fdf90d58
+serpentine,AORRTC-r,6,True,14.455,13.7675,0.021178,8200,d63d74eb39af7d90
+serpentine,AORRTC-r,7,True,14.4247,13.9307,0.0213834,8955,ff93f17967cf9c12
+serpentine,AORRTC-r,8,True,14.4656,14.0154,0.021331,9648,ed3c403bcf2f283d
+serpentine,AORRTC-r,9,True,14.4835,14.0709,0.0247072,8600,e5be75f9bdcdd924
+serpentine,AORRTC-r,10,True,14.4939,14.1096,0.021222,6231,7d9124a7687dd4ed
+serpentine,AORRTC-r,11,True,14.4776,13.9802,0.0222585,8380,763eef1feb697be7
+serpentine,AORRTC-r,12,True,14.5554,14.3345,0.0219686,10280,a26b5b3bef5b3c22
+serpentine,AORRTC-r,13,True,14.4532,14.0389,0.0210191,10896,0be04a3f7f45f4a0
+serpentine,AORRTC-r,14,True,14.4591,14.1109,0.0211657,6540,36b27d15ec790ec7
+serpentine,AORRTC-r,15,True,14.4992,14.2215,0.0244253,8255,8e60e63840f1884e
+serpentine,AORRTC-r,16,True,14.4706,14.0677,0.0232538,9961,70d8e77761a3f220
+serpentine,AORRTC-r,17,True,14.4689,13.8954,0.0207115,12445,d89936d6958cb4d5
+serpentine,AORRTC-r,18,True,14.4729,13.9936,0.0158566,12768,fff4431e0f7a4a73
+serpentine,AORRTC-r,19,True,14.5116,13.9369,0.0243606,7776,2608c720b60331b8
+serpentine,RRT-Connect,0,True,15.8152,12.8239,0.110155,511,3f996e6875061665
+serpentine,RRT-Connect,1,True,16.0297,12.7822,0.125679,571,4e77d6d9cdbe0fd4
+serpentine,RRT-Connect,2,True,16.5022,12.755,0.0515865,347,1675e2dd1306f9c7
+serpentine,RRT-Connect,3,True,16.1616,12.803,0.0813253,343,dabeb84925d9eeb5
+serpentine,RRT-Connect,4,True,16.4765,12.7792,0.0667672,316,2917b027f37af1f5
+serpentine,RRT-Connect,5,True,16.5331,12.8408,0.0906828,549,1a15ff67e2091252
+serpentine,RRT-Connect,6,True,16.4774,12.7719,0.0646779,316,4403148de080eb71
+serpentine,RRT-Connect,7,True,16.5982,12.783,0.0687892,332,5acf87a7ef107ea3
+serpentine,RRT-Connect,8,True,15.9484,12.7903,0.128222,598,4dfd0f72fe26f0f0
+serpentine,RRT-Connect,9,True,16.0379,12.8203,0.0919665,409,567a89437d13ed54
+serpentine,RRT-Connect,10,True,16.5112,12.7884,0.0640927,316,971808db68a2f2e6
+serpentine,RRT-Connect,11,True,16.5309,12.7591,0.0520581,347,b6068598220d9c14
+serpentine,RRT-Connect,12,True,16.086,12.7606,0.066788,325,1543f1a66e080252
+serpentine,RRT-Connect,13,True,16.5261,12.7593,0.0706344,347,2daa43aaa75b5f7f
+serpentine,RRT-Connect,14,True,16.4227,12.7831,0.0622317,301,cafe376937ba38d9
+serpentine,RRT-Connect,15,True,17.8327,13.7683,0.0762156,317,c98fec361ca12c75
+serpentine,RRT-Connect,16,True,16.3024,12.7756,0.0680489,315,61e40fe53ea7eac7
+serpentine,RRT-Connect,17,True,16.4734,12.7616,0.06076,302,489c17b6838572c0
+serpentine,RRT-Connect,18,True,15.9635,12.9093,0.11187,640,fde102ec64257a05
+serpentine,RRT-Connect,19,True,15.6814,12.8246,0.123495,573,5c8d2811f1f347ac
+serpentine,AORRTC-i,0,True,15.985,12.7553,10.1032,2,3759adf666dfd6e6
+serpentine,AORRTC-i,1,True,16.5087,12.7534,10.1793,2,77ccd0fe0a0a065a
+serpentine,AORRTC-i,2,True,16.5156,12.7536,10.117,2,a309f868a9600fe8
+serpentine,AORRTC-i,3,True,16.0384,12.7544,10.0635,2,5c0f1b2c3b9b230f
+serpentine,AORRTC-i,4,True,15.9839,12.7548,10.0279,3,6f1c644857542a60
+serpentine,AORRTC-i,5,True,16.5959,12.7582,10.0231,2,6aba0e40be32b501
+serpentine,AORRTC-i,6,True,16.0201,12.7534,10.1343,2,26388ded6b1f3241
+serpentine,AORRTC-i,7,True,16.5813,12.762,10.0787,2,30da9c890a344564
+serpentine,AORRTC-i,8,True,15.906,12.7637,10.1365,2,9e2a841327eef1bf
+serpentine,AORRTC-i,9,True,16.5024,12.7564,10.1046,2,152e2234aecba4bd
+serpentine,AORRTC-i,10,True,15.9206,12.7619,10.1041,2,0e7723b1ff8e714d
+serpentine,AORRTC-i,11,True,15.9866,12.7559,10.0687,2,f8da9d70e1644357
+serpentine,AORRTC-i,12,True,16.5185,12.7553,10.1137,2,50bf30db8dc26c9d
+serpentine,AORRTC-i,13,True,16.5255,12.7559,10.0157,3,65edd136690c8286
+serpentine,AORRTC-i,14,True,16.511,12.7535,10.0952,2,db1d4d0e357b1b2a
+serpentine,AORRTC-i,15,True,16.0012,12.7573,10.1823,2,5e6fd1eabc47dd33
+serpentine,AORRTC-i,16,True,16.5254,12.7539,10.1032,2,cb4391fc2692e3ee
+serpentine,AORRTC-i,17,True,15.9801,12.757,10.0387,3,c68d80cd31057e0e
+serpentine,AORRTC-i,18,True,16.0444,12.7544,10.1214,2,ce4f4cb824caac98
+serpentine,AORRTC-i,19,True,16.0223,12.7537,10.0176,2,4d15501f13bf2a85
+serpentine,RRT-Connect-i,0,True,16.6295,13.185,0.131378,27,b5a7673a2d658a0d
+serpentine,RRT-Connect-i,1,True,17.3028,13.1673,0.150591,27,cf07f2497d67a9f4
+serpentine,RRT-Connect-i,2,True,18.5765,14.1757,0.172687,29,406107760b7692c5
+serpentine,RRT-Connect-i,3,True,17.7698,13.2223,0.154578,27,4a01cd4c70de606a
+serpentine,RRT-Connect-i,4,True,16.9391,13.114,0.172796,27,c1e67a515967c39c
+serpentine,RRT-Connect-i,5,True,18.8178,13.7089,0.169917,28,609b8274090152fa
+serpentine,RRT-Connect-i,6,True,17.5455,13.1593,0.146546,27,d86ef2c169c2b66d
+serpentine,RRT-Connect-i,7,True,17.653,13.228,0.156198,27,716fec6d760aef3c
+serpentine,RRT-Connect-i,8,True,16.5328,13.0786,0.153688,27,8a1fa1fe9658d372
+serpentine,RRT-Connect-i,9,True,20.4137,15.3278,0.244419,31,4f7c389c7e10ee71
+serpentine,RRT-Connect-i,10,True,18.5713,13.7181,0.186687,28,1a89a74c924862b9
+serpentine,RRT-Connect-i,11,True,19.3609,14.0716,0.226529,29,33f489d8732b1342
+serpentine,RRT-Connect-i,12,True,20.0549,14.3495,0.180948,29,248cac986879083c
+serpentine,RRT-Connect-i,13,True,18.7419,13.9249,0.118287,28,06bfa02f12b41e3b
+serpentine,RRT-Connect-i,14,True,17.3605,13.1684,0.147511,27,eddb17b869b8ae47
+serpentine,RRT-Connect-i,15,True,18.7408,13.5245,0.163336,28,4437ea5e9ac06ceb
+serpentine,RRT-Connect-i,16,True,17.287,13.1251,0.157775,27,6a0c7d45fe8bc616
+serpentine,RRT-Connect-i,17,True,17.1923,13.5211,0.161055,28,e57778724b9c6bed
+serpentine,RRT-Connect-i,18,True,19.0261,13.921,0.192957,28,d9003f359ed80b0a
+serpentine,RRT-Connect-i,19,True,18.3219,13.5366,0.194152,28,8a9d63f91d4ee47e
+serpentine,Notebook 05 configuration,0,True,14.4675,13.9924,0.0266799,18379,56ac8d81afcd531f
+serpentine,Notebook 05 configuration,1,True,14.4219,13.9928,0.0269546,19799,89d6e5c79490c001
+serpentine,Notebook 05 configuration,2,True,14.4407,13.8604,0.0262588,20312,cd2e9e6af6d48fdd
+serpentine,Notebook 05 configuration,3,True,14.467,13.9524,0.0311613,19592,d2f0409403838664
+serpentine,Notebook 05 configuration,4,True,14.4137,14.0027,0.0265462,22875,fd8d0d07b47ad348
+serpentine,Notebook 05 configuration,5,True,14.4344,13.7699,0.0269226,18463,584c2d6c9e03d8d3
+serpentine,Notebook 05 configuration,6,True,14.4653,13.7855,0.026666,23291,7655d55f047b0dc2
+serpentine,Notebook 05 configuration,7,True,14.3753,13.8894,0.0279532,22569,2ebe5b4e7ac0e224
+serpentine,Notebook 05 configuration,8,True,14.4193,13.8475,0.0274004,19010,4b5c5e93005d699e
+serpentine,Notebook 05 configuration,9,True,14.5229,13.6728,0.0316882,19805,d9046cfc1c243709
+serpentine,Notebook 05 configuration,10,True,14.4504,13.791,0.0229336,24225,f4fae8a0bb0da1ac
+serpentine,Notebook 05 configuration,11,True,14.4156,13.8546,0.028475,23333,f70856d3f7b4babc
+serpentine,Notebook 05 configuration,12,True,14.48,14.0625,0.030774,20089,9970551afccb6fa2
+serpentine,Notebook 05 configuration,13,True,14.4511,13.8271,0.0273856,20425,5223e44d44804453
+serpentine,Notebook 05 configuration,14,True,14.3911,13.9561,0.0276243,23034,c6bf91ea338b307f
+serpentine,Notebook 05 configuration,15,True,14.4273,13.834,0.0307655,18962,ebfa79ff34240f79
+serpentine,Notebook 05 configuration,16,True,14.4396,13.876,0.032209,18709,f23596df3f5d0fae
+serpentine,Notebook 05 configuration,17,True,14.443,13.7891,0.0248757,20343,76f1555e73095d1e
+serpentine,Notebook 05 configuration,18,True,14.4523,13.9221,0.0296826,22711,fc034b5a335817a7
+serpentine,Notebook 05 configuration,19,True,14.4275,13.824,0.0325352,21201,6d92c290677ff81b
+serpentine,with cheaper parent,0,True,14.4509,13.7841,0.0274894,21033,a0d80e3595ad1106
+serpentine,with cheaper parent,1,True,14.3895,13.9175,0.0265843,22910,cee8321ae090043c
+serpentine,with cheaper parent,2,True,14.4593,13.8067,0.0265766,22188,6e6cc7a308e5d30c
+serpentine,with cheaper parent,3,True,14.4769,13.7959,0.0317185,18177,5a1b72c13b004ae0
+serpentine,with cheaper parent,4,True,14.4283,13.9761,0.0264222,24027,221a933629a0c7e1
+serpentine,with cheaper parent,5,True,14.4682,13.8786,0.0259207,22814,12973f0a9dd3ef65
+serpentine,with cheaper parent,6,True,14.4536,13.9217,0.0267726,26146,071521c2f67a0ee2
+serpentine,with cheaper parent,7,True,14.4499,13.7846,0.0197426,26448,b800e723f90548eb
+serpentine,with cheaper parent,8,True,14.3711,13.8884,0.0268762,24279,a54d955303b6a755
+serpentine,with cheaper parent,9,True,14.4392,13.9381,0.032188,23755,47866d256a4f20e5
+serpentine,with cheaper parent,10,True,14.448,13.8294,0.0258106,20809,4a63bfdfbb0bab29
+serpentine,with cheaper parent,11,True,14.4056,14.0719,0.0279283,21022,6b1da8634588cad1
+serpentine,with cheaper parent,12,True,14.4008,13.879,0.0305327,20281,b55a90b61c21cebb
+serpentine,with cheaper parent,13,True,14.4662,13.8885,0.0263738,20632,205cee7a7c0fd332
+serpentine,with cheaper parent,14,True,14.3949,13.9798,0.0270587,21545,f162f52e1e4adfb3
+serpentine,with cheaper parent,15,True,14.4437,14.0236,0.0322224,20149,1d3a82dcc2455923
+serpentine,with cheaper parent,16,True,14.4312,14.0157,0.0257751,20913,d9242ca99b0200b3
+serpentine,with cheaper parent,17,True,14.4462,13.7034,0.0245658,23529,cc8740925788cbb3
+serpentine,with cheaper parent,18,True,14.4733,13.9087,0.0288373,22080,11aaa4b6fad61a9f
+serpentine,with cheaper parent,19,True,14.404,13.9134,0.0316486,23699,fee247cf828abfba
+serpentine,rejection sampling,0,True,14.4124,13.7912,0.0261502,22435,9fa2f56566e3ff08
+serpentine,rejection sampling,1,True,14.4684,13.8678,0.0266387,20597,dcc235e11f9d243e
+serpentine,rejection sampling,2,True,14.4062,13.738,0.0266404,24034,6514e4094c78610d
+serpentine,rejection sampling,3,True,14.4571,13.7406,0.0311598,20995,7147022a6f66913a
+serpentine,rejection sampling,4,True,14.4479,13.7797,0.0199476,23911,bf29a0a64784630d
+serpentine,rejection sampling,5,True,14.4803,13.9528,0.0260074,21523,31ae79fcf1d1ea96
+serpentine,rejection sampling,6,True,14.3733,13.9883,0.0260106,22761,15a3f89483bbe74a
+serpentine,rejection sampling,7,True,14.4011,13.7912,0.0271977,22661,a7f85f42ead7ec32
+serpentine,rejection sampling,8,True,14.4899,13.9289,0.0262741,18851,8438f26994567f15
+serpentine,rejection sampling,9,True,14.4715,13.7725,0.0316581,23883,e9449671e2c865f6
+serpentine,rejection sampling,10,True,14.4986,13.821,0.0268229,22305,18e61b0d8ca0eb99
+serpentine,rejection sampling,11,True,14.4163,13.8696,0.0268451,23703,b7aaa6a0f6466d3e
+serpentine,rejection sampling,12,True,14.5334,13.8466,0.0297782,19400,1b6f12e5dc25c4ff
+serpentine,rejection sampling,13,True,14.4678,13.7892,0.0267188,19833,068e4fd45342722d
+serpentine,rejection sampling,14,True,14.421,13.7699,0.0285396,23734,2390bcfa6dd5f6d0
+serpentine,rejection sampling,15,True,14.4333,13.8755,0.0335263,25146,e3f006c82b77974b
+serpentine,rejection sampling,16,True,14.4588,13.9217,0.0313313,18407,c3f259e9600bf66a
+serpentine,rejection sampling,17,True,14.4511,13.9063,0.0254642,22398,a40acce57b50c29a
+serpentine,rejection sampling,18,True,14.4574,13.8158,0.027106,19753,d8864880ec4f2b8c
+serpentine,rejection sampling,19,True,14.4719,13.7742,0.031359,17531,3fee5d121d98bdfe
+serpentine,"rejection, cheaper parent",0,True,14.4263,14.0179,0.0257221,21583,94a347f9cff8fb51
+serpentine,"rejection, cheaper parent",1,True,14.4076,13.7954,0.0254437,26506,e83155860119f36e
+serpentine,"rejection, cheaper parent",2,True,14.4009,13.8699,0.027269,26046,d8a76feffbd894c4
+serpentine,"rejection, cheaper parent",3,True,14.4529,14.0838,0.0320476,21893,0abe9ad6fb1def67
+serpentine,"rejection, cheaper parent",4,True,14.3907,13.9354,0.0254405,26133,1f29484f1df3b928
+serpentine,"rejection, cheaper parent",5,True,14.4027,13.884,0.0260402,23024,267a376574a51709
+serpentine,"rejection, cheaper parent",6,True,14.3897,13.8918,0.0273336,21715,0434cdd828f96507
+serpentine,"rejection, cheaper parent",7,True,14.4049,14.0098,0.0269047,18390,45f5914b4f061eed
+serpentine,"rejection, cheaper parent",8,True,14.4249,13.8541,0.0271316,21070,4a0ee490b7011a2f
+serpentine,"rejection, cheaper parent",9,True,14.4145,14.0612,0.0320857,25959,9649eac7b2da1f24
+serpentine,"rejection, cheaper parent",10,True,14.4467,13.8405,0.0267899,25320,372c73320b6b39aa
+serpentine,"rejection, cheaper parent",11,True,14.4107,13.8515,0.0268402,25460,fa4d032ba6266d3c
+serpentine,"rejection, cheaper parent",12,True,14.4404,13.8713,0.0310642,22306,34b82b0a6614c641
+serpentine,"rejection, cheaper parent",13,True,14.4194,13.7534,0.0260532,21663,37645e73bc389934
+serpentine,"rejection, cheaper parent",14,True,14.502,13.9373,0.0271718,21438,3a5fa75a9a257181
+serpentine,"rejection, cheaper parent",15,True,14.4948,14.0859,0.030304,21758,33ecf9af3c8fac04
+serpentine,"rejection, cheaper parent",16,True,14.4594,13.9942,0.0261662,20942,31c1e1b8f85d7d88
+serpentine,"rejection, cheaper parent",17,True,14.4605,13.9447,0.0256669,19126,d5d3029e119e35c1
+serpentine,"rejection, cheaper parent",18,True,14.477,13.871,0.0294055,21767,2a1712cde2b8034f
+serpentine,"rejection, cheaper parent",19,True,14.4883,13.953,0.0239989,18998,a5eafd4fbf01b97e
+labyrinth,AORRTC*,0,True,14.6467,14.2359,0.0576504,17747,087cd3600dd58c20
+labyrinth,AORRTC*,1,True,14.4924,13.5631,0.0425762,17541,ee4ce9c84fc3f022
+labyrinth,AORRTC*,2,True,14.613,13.568,0.0303528,18331,487c48412167f679
+labyrinth,AORRTC*,3,True,14.4783,13.6823,0.0504263,18937,8dff5571a6ebea7f
+labyrinth,AORRTC*,4,True,14.6055,14.2324,0.0658738,16921,d840879c29cee4e5
+labyrinth,AORRTC*,5,True,14.5326,13.8257,0.044631,21088,40b92c9a0b4e1a9d
+labyrinth,AORRTC*,6,True,14.5694,13.7791,0.0464723,18192,ac7ad2dce166e91e
+labyrinth,AORRTC*,7,True,14.5439,13.548,0.0437962,19154,5dcf1fc22dbcc85f
+labyrinth,AORRTC*,8,True,14.6375,14.2179,0.0418066,17511,ddb6abafd33f940a
+labyrinth,AORRTC*,9,True,14.5573,13.5938,0.0502285,18336,9c56dd8d119f1ffe
+labyrinth,AORRTC*,10,True,14.552,14.0653,0.0509503,19714,805916af3f37ce09
+labyrinth,AORRTC*,11,True,14.5339,13.7187,0.0459764,18305,30ac9007a0df6ddf
+labyrinth,AORRTC*,12,True,14.5786,13.4336,0.0420054,20991,3345f787187bcae3
+labyrinth,AORRTC*,13,True,14.4984,13.6921,0.0416905,23319,96dec1e0966ca4ae
+labyrinth,AORRTC*,14,True,14.462,13.4987,0.0652102,19757,7248931c18d3f266
+labyrinth,AORRTC*,15,True,14.4667,13.6414,0.0511445,18442,6f24e1b569ffa31e
+labyrinth,AORRTC*,16,True,14.5845,13.5414,0.0449902,17671,1e06c434bee9ee64
+labyrinth,AORRTC*,17,True,14.5013,13.5838,0.0517811,20877,54467da434aa29a4
+labyrinth,AORRTC*,18,True,14.5476,13.5243,0.0615522,18412,e8dd16d5f5b141b7
+labyrinth,AORRTC*,19,True,14.508,13.5406,0.0481683,18626,e1e54b4e2e7508cc
+labyrinth,AORRTC-rs,0,True,14.7596,14.1948,0.0551012,31610,fd14eac926e67ba8
+labyrinth,AORRTC-rs,1,True,14.6987,13.4862,0.034983,33342,588823cff3fd971e
+labyrinth,AORRTC-rs,2,True,14.7581,13.7018,0.0428382,31178,cd2c667edd015557
+labyrinth,AORRTC-rs,3,True,14.7029,13.3841,0.048596,34922,68546195d1643435
+labyrinth,AORRTC-rs,4,True,14.8641,14.0783,0.0626764,32445,d428c39e82025d7a
+labyrinth,AORRTC-rs,5,True,14.8399,13.4272,0.0428615,34243,bd81a06d51d2b719
+labyrinth,AORRTC-rs,6,True,14.7444,13.4705,0.0456556,34582,7d857811abd5729b
+labyrinth,AORRTC-rs,7,True,15.0103,13.2936,0.0419585,31296,aae27e0aa8408e10
+labyrinth,AORRTC-rs,8,True,14.9304,13.2797,0.039126,32123,9cec562d6721b89f
+labyrinth,AORRTC-rs,9,True,14.6655,14.2414,0.0503999,42291,4c3b684e6930eb9b
+labyrinth,AORRTC-rs,10,True,14.6608,14.1341,0.0495522,37209,3f6904e085dfac6c
+labyrinth,AORRTC-rs,11,True,15.0677,13.7433,0.0444458,35096,e1b827d8fa7c60a6
+labyrinth,AORRTC-rs,12,True,14.9964,13.426,0.0429762,30952,c3bf6ff055127992
+labyrinth,AORRTC-rs,13,True,15.0788,13.4895,0.0433744,30804,46ab1a3d1609a3f2
+labyrinth,AORRTC-rs,14,True,14.9194,13.449,0.0628964,34068,d25f3acfdeece458
+labyrinth,AORRTC-rs,15,True,14.703,13.4561,0.0495548,33946,b393397ba2193a83
+labyrinth,AORRTC-rs,16,True,14.9474,13.4078,0.0469209,31925,821871b63d30188a
+labyrinth,AORRTC-rs,17,True,15.1829,14.1354,0.0499752,32107,34ea4412a6457905
+labyrinth,AORRTC-rs,18,True,15.0255,13.2851,0.0608147,30839,3572b77c99a884d8
+labyrinth,AORRTC-rs,19,True,15.1082,14.2792,0.049097,37573,48e980a39797a5a9
+labyrinth,AORRTC-r,0,True,14.725,14.3798,0.043298,10333,a566bf6468c75ed8
+labyrinth,AORRTC-r,1,True,14.7114,13.7384,0.0320204,11089,5d3c796649b16fcd
+labyrinth,AORRTC-r,2,True,14.567,13.6075,0.0334165,11849,d1e6e5b1a48c4394
+labyrinth,AORRTC-r,3,True,14.6743,13.4856,0.0377632,11383,3ecf063b31edb8f4
+labyrinth,AORRTC-r,4,True,14.6231,13.5388,0.0469969,9410,1b6e0af86eafb7e5
+labyrinth,AORRTC-r,5,True,14.7036,13.4448,0.0335466,10188,93063e812ebcaccd
+labyrinth,AORRTC-r,6,True,14.6787,13.8233,0.0354427,11993,1e2f3e3f7e9df38a
+labyrinth,AORRTC-r,7,True,14.6417,13.5814,0.0335921,11378,69c878978f84facd
+labyrinth,AORRTC-r,8,True,14.6862,13.8,0.0339424,11867,b27482324543b54e
+labyrinth,AORRTC-r,9,True,14.7172,13.4924,0.0393875,9526,ae97f9fe410c9d9c
+labyrinth,AORRTC-r,10,True,14.6562,13.7711,0.0392566,10801,17201295683b553c
+labyrinth,AORRTC-r,11,True,14.6513,13.5659,0.0346903,11555,328511baa1c9bac6
+labyrinth,AORRTC-r,12,True,14.6439,13.5026,0.0319016,14254,82dedc26059b05d1
+labyrinth,AORRTC-r,13,True,14.6788,13.5161,0.0336554,9552,68de7d749e810bdc
+labyrinth,AORRTC-r,14,True,14.6895,13.6371,0.0472244,10222,54354f1206706e91
+labyrinth,AORRTC-r,15,True,14.6484,13.6548,0.0395549,13616,9bbe66fa1dd3aa8b
+labyrinth,AORRTC-r,16,True,14.6923,13.5493,0.0357315,10812,dbc0b14b84757b02
+labyrinth,AORRTC-r,17,True,14.5861,13.5526,0.0385589,11718,e3d29eed5eb59de0
+labyrinth,AORRTC-r,18,True,14.6785,13.605,0.0451871,10481,8aba39fcfcce24df
+labyrinth,AORRTC-r,19,True,14.7193,14.4362,0.0374654,11978,6a4707b775bceed9
+labyrinth,RRT-Connect,0,True,17.5981,13.075,0.142797,379,076b49eca7e21d24
+labyrinth,RRT-Connect,1,True,17.289,12.7821,0.238109,704,a88e2069185d6718
+labyrinth,RRT-Connect,2,True,16.9487,12.8115,0.280931,841,4d8947967948a357
+labyrinth,RRT-Connect,3,True,16.9517,12.8017,0.151709,510,4da148289f456a5b
+labyrinth,RRT-Connect,4,True,16.6253,13.3194,0.265206,767,c4394780bfd0707a
+labyrinth,RRT-Connect,5,True,16.9966,12.8903,0.196498,569,82d624b530c9bd8e
+labyrinth,RRT-Connect,6,True,17.447,12.769,0.176343,513,c8aeb7398c22d504
+labyrinth,RRT-Connect,7,True,17.2352,12.7647,0.147932,419,6c6ce1e2f854ee54
+labyrinth,RRT-Connect,8,True,17.2645,12.8085,0.180356,704,099a9bf9f2da219a
+labyrinth,RRT-Connect,9,True,17.3841,12.8022,0.147186,431,b4a5d3313f7e89b2
+labyrinth,RRT-Connect,10,True,17.4246,12.917,0.157032,436,434ddaade02d9db5
+labyrinth,RRT-Connect,11,True,17.3932,12.8017,0.136683,383,c1e2ce91e608b88f
+labyrinth,RRT-Connect,12,True,17.4409,12.7672,0.128088,369,f67867b1856dc4d4
+labyrinth,RRT-Connect,13,True,17.1836,12.7902,0.239334,700,db375d327a68f560
+labyrinth,RRT-Connect,14,True,17.3374,12.8189,0.174919,477,688164980b8650e3
+labyrinth,RRT-Connect,15,True,16.8567,12.9616,0.219593,638,a29fa7cabe8174af
+labyrinth,RRT-Connect,16,True,17.3089,12.8024,0.136131,385,963161bee5489bca
+labyrinth,RRT-Connect,17,True,16.7589,12.8879,0.160125,443,f16dc00c2d9bac32
+labyrinth,RRT-Connect,18,True,16.7316,12.9351,0.26339,764,5aa70e9bc664c5f5
+labyrinth,RRT-Connect,19,True,17.193,12.8246,0.161681,460,fde0b1440f83e42e
+labyrinth,AORRTC-i,0,True,17.326,12.7579,10.0712,4,d065a1a9c845a0fc
+labyrinth,AORRTC-i,1,True,17.3311,12.76,10.15,3,167ac8d1c709f7c5
+labyrinth,AORRTC-i,2,True,17.3577,12.7612,10.043,3,d550db023f968a60
+labyrinth,AORRTC-i,3,True,17.2245,12.7675,10.1876,4,d834e3a5fa74ca80
+labyrinth,AORRTC-i,4,True,17.0241,12.7938,10.0883,4,651ac2df4375dd08
+labyrinth,AORRTC-i,5,True,17.3183,12.7586,10.0592,4,3a0fd88afb457403
+labyrinth,AORRTC-i,6,True,17.3026,12.7584,10.0547,3,feb58554f078863f
+labyrinth,AORRTC-i,7,True,17.3339,12.7651,10.046,3,559867cd9ba532f1
+labyrinth,AORRTC-i,8,True,17.2881,12.7578,10.0272,3,5dbca67c9f0e41aa
+labyrinth,AORRTC-i,9,True,17.3413,12.7599,10.0521,3,0eeaf3804ef65bdb
+labyrinth,AORRTC-i,10,True,17.3434,12.7569,10.024,4,d6c13c5085bb3d9c
+labyrinth,AORRTC-i,11,True,17.31,12.7582,10.0331,3,eca94e0b2502d160
+labyrinth,AORRTC-i,12,True,17.3436,12.7571,10.0565,4,f1976c2450737a9d
+labyrinth,AORRTC-i,13,True,17.3662,12.7608,10.0285,3,152a1a5c3ab5de02
+labyrinth,AORRTC-i,14,True,17.3255,12.7568,10.0224,4,a0647bad6d40447a
+labyrinth,AORRTC-i,15,True,17.3188,12.7562,10.0569,3,aa9650ac388518ad
+labyrinth,AORRTC-i,16,True,17.2906,12.7583,10.1023,4,6881aeb2d463f780
+labyrinth,AORRTC-i,17,True,17.3103,12.7574,10.0474,4,c6b37a0722f114ea
+labyrinth,AORRTC-i,18,True,17.2275,12.7689,10.1748,3,9bd2164772075371
+labyrinth,AORRTC-i,19,True,17.3238,12.7561,10.1096,4,38a71b626a895c9c
+labyrinth,RRT-Connect-i,0,True,18.7166,13.6927,0.259917,28,bc0cc1de14116b21
+labyrinth,RRT-Connect-i,1,True,18.2538,13.6613,0.202123,28,2a2c911d7e33f40a
+labyrinth,RRT-Connect-i,2,True,19.5353,13.8159,0.208259,28,ca2a13cc96e836ce
+labyrinth,RRT-Connect-i,3,True,18.132,13.1493,0.212765,27,b981829a59bffa84
+labyrinth,RRT-Connect-i,4,True,18.5322,13.5517,0.20424,28,41bc6d0f615695b1
+labyrinth,RRT-Connect-i,5,True,19.105,14.4872,0.2556,29,0fe79b6c4b172d37
+labyrinth,RRT-Connect-i,6,True,19.3787,14.253,0.16403,29,939fc60097b4e20c
+labyrinth,RRT-Connect-i,7,True,19.0009,14.1913,0.27312,29,db7a9edea4ad69cc
+labyrinth,RRT-Connect-i,8,True,18.5378,13.6544,0.210639,28,f767d833d89e3c7b
+labyrinth,RRT-Connect-i,9,True,17.7893,13.1566,0.19515,27,bf7d7e62a8f525f0
+labyrinth,RRT-Connect-i,10,True,19.2189,14.3455,0.281544,29,4dc9f6969dc23435
+labyrinth,RRT-Connect-i,11,True,18.8966,13.3993,0.20157,27,e71e88bb6ec46c70
+labyrinth,RRT-Connect-i,12,True,18.1418,13.5242,0.272409,28,8795d0ec168d97a2
+labyrinth,RRT-Connect-i,13,True,18.5077,14.0188,0.263495,29,9127f0017824c813
+labyrinth,RRT-Connect-i,14,True,18.9943,13.8485,0.297674,28,b1a66d0da8de23bc
+labyrinth,RRT-Connect-i,15,True,18.2952,13.3073,0.202285,27,5bc99f531f47dbdd
+labyrinth,RRT-Connect-i,16,True,18.4014,13.4419,0.222918,27,c427772748618e4c
+labyrinth,RRT-Connect-i,17,True,18.2286,13.5465,0.204462,28,2184108eb4bade69
+labyrinth,RRT-Connect-i,18,True,19.2121,14.1528,0.256509,29,dcf54459a3c88fe4
+labyrinth,RRT-Connect-i,19,True,18.0479,13.4155,0.19788,27,fd5bfdf34b40c1c9
+labyrinth,Notebook 05 configuration,0,True,14.5501,13.9425,0.0583242,16637,5b91d24f11becbd5
+labyrinth,Notebook 05 configuration,1,True,14.5625,13.9614,0.0418651,19519,2755c2f34fd0e10b
+labyrinth,Notebook 05 configuration,2,True,14.4758,13.4938,0.0419973,17945,6508c698a015374f
+labyrinth,Notebook 05 configuration,3,True,14.567,13.5615,0.0462383,18578,8a3e2bd82a4eb2ee
+labyrinth,Notebook 05 configuration,4,True,14.6419,13.4775,0.0635174,14625,e862182fc49d654d
+labyrinth,Notebook 05 configuration,5,True,14.5603,13.6448,0.0440411,16551,453d5488188768bb
+labyrinth,Notebook 05 configuration,6,True,14.4752,13.4816,0.0474793,17946,02a1ca0eb341a13d
+labyrinth,Notebook 05 configuration,7,True,14.4189,13.6611,0.0434196,19067,56f534afe3ea2fe1
+labyrinth,Notebook 05 configuration,8,True,14.7064,13.4181,0.0412667,16574,d5b12138a6e28720
+labyrinth,Notebook 05 configuration,9,True,14.4793,13.4885,0.0520938,18793,1e7a46931b6c26a6
+labyrinth,Notebook 05 configuration,10,True,14.4572,13.6337,0.0507745,19106,8d2e438696b3ef1e
+labyrinth,Notebook 05 configuration,11,True,14.5532,13.441,0.0443832,19287,8ef6a429071cb9d2
+labyrinth,Notebook 05 configuration,12,True,14.5311,13.6104,0.0425191,19654,54e2da5ac7f72d7b
+labyrinth,Notebook 05 configuration,13,True,14.5856,13.4967,0.0442482,16627,09f8516082d564b0
+labyrinth,Notebook 05 configuration,14,True,14.5647,13.4425,0.0651945,18369,2bf19f74f2b27520
+labyrinth,Notebook 05 configuration,15,True,14.5036,13.4723,0.0471469,20565,6c994b7bc9be4400
+labyrinth,Notebook 05 configuration,16,True,14.5523,13.6148,0.0461116,14073,08121a25088f94d1
+labyrinth,Notebook 05 configuration,17,True,14.6061,14.158,0.0535643,17309,7ce4597ad19c2e03
+labyrinth,Notebook 05 configuration,18,True,14.6293,13.4006,0.0605077,15894,34a19a99ef62724f
+labyrinth,Notebook 05 configuration,19,True,14.5517,13.6188,0.0497746,13896,638b1528004de09d
+labyrinth,with cheaper parent,0,True,14.4255,13.5914,0.0562937,18812,f53d526d45eb75c6
+labyrinth,with cheaper parent,1,True,14.4887,13.4593,0.0426149,21716,1446ec34afb3fd34
+labyrinth,with cheaper parent,2,True,14.4819,13.6231,0.0423927,21931,28c5c679e40455ae
+labyrinth,with cheaper parent,3,True,14.4666,13.642,0.0506466,16675,20d8c9925c5b1ddb
+labyrinth,with cheaper parent,4,True,14.545,13.4477,0.0632004,16845,cf2579be5cc6c74c
+labyrinth,with cheaper parent,5,True,14.6531,13.4132,0.0441309,15767,2af2ebb91deaa30b
+labyrinth,with cheaper parent,6,True,14.4712,13.731,0.0435913,20118,dc63108730d38ca3
+labyrinth,with cheaper parent,7,True,14.4146,13.5912,0.0446771,18481,be88ab6da6a3c1ac
+labyrinth,with cheaper parent,8,True,14.519,13.5602,0.037998,16715,92dee2728c883a0f
+labyrinth,with cheaper parent,9,True,14.4423,13.6009,0.0505372,18291,b29306d59f81f2d9
+labyrinth,with cheaper parent,10,True,14.5277,13.8621,0.0477776,17496,99750cbf208c0666
+labyrinth,with cheaper parent,11,True,14.4956,13.5577,0.0437641,17377,4d59376b5daa5fd3
+labyrinth,with cheaper parent,12,True,14.5318,13.6181,0.0422315,18682,20a67faff0bf794c
+labyrinth,with cheaper parent,13,True,14.5716,14.0792,0.0433217,22074,23394261553c37db
+labyrinth,with cheaper parent,14,True,14.5254,13.8785,0.0642457,16228,f40da6af92ee6cd1
+labyrinth,with cheaper parent,15,True,14.4078,13.5392,0.0501722,21203,716b217d293c87d3
+labyrinth,with cheaper parent,16,True,14.5243,13.4306,0.0467448,23658,2a070af77540eb07
+labyrinth,with cheaper parent,17,True,14.4607,13.5231,0.0523013,19615,6a5eafbb1645bdaa
+labyrinth,with cheaper parent,18,True,14.4729,13.642,0.0481075,19964,469dd29ad6a7eb72
+labyrinth,with cheaper parent,19,True,14.4728,13.6542,0.0495644,21791,5d4b706aff968e70
+labyrinth,rejection sampling,0,True,14.6306,14.0905,0.0490452,18984,b79177e7cc1e1932
+labyrinth,rejection sampling,1,True,14.5335,14.0562,0.0416234,17965,6424ef3c0142610d
+labyrinth,rejection sampling,2,True,14.6001,13.3533,0.0422776,21750,1eae67f2bf8a49cc
+labyrinth,rejection sampling,3,True,14.4613,13.5432,0.0478713,16225,7bb38038b599c70b
+labyrinth,rejection sampling,4,True,14.5356,13.4498,0.0632818,17505,dfad6da0a2967905
+labyrinth,rejection sampling,5,True,14.653,14.1636,0.044147,16700,678cf925513bad18
+labyrinth,rejection sampling,6,True,14.4498,13.5763,0.0456029,19202,cbb7f2d993cf28aa
+labyrinth,rejection sampling,7,True,14.4561,13.6978,0.0395576,20410,5497d7e360e6c67f
+labyrinth,rejection sampling,8,True,14.5482,13.4528,0.0422846,16149,02cd2c5a729c6988
+labyrinth,rejection sampling,9,True,14.474,13.5565,0.0508879,17380,51eb769c815b8e0a
+labyrinth,rejection sampling,10,True,14.6241,13.4242,0.0503142,16803,a05d3b2b582e71f8
+labyrinth,rejection sampling,11,True,14.5426,13.6395,0.0444558,15783,013649ba504fbbcf
+labyrinth,rejection sampling,12,True,14.3912,13.6195,0.0434479,18755,e3d4c6b62d748ca5
+labyrinth,rejection sampling,13,True,14.5521,13.6067,0.040956,18337,527cac904dfb9f8e
+labyrinth,rejection sampling,14,True,14.5253,13.5177,0.0517966,17657,3d7e76d7117dd547
+labyrinth,rejection sampling,15,True,14.4899,13.6555,0.0502168,17154,9af13257ea5d244f
+labyrinth,rejection sampling,16,True,14.4917,13.4768,0.0421391,18124,580d48fb2546b2c0
+labyrinth,rejection sampling,17,True,14.5097,13.5738,0.0525391,16470,ebeb39799e8ed8a2
+labyrinth,rejection sampling,18,True,14.5345,13.4476,0.0603971,16800,74b1645f67d44517
+labyrinth,rejection sampling,19,True,14.5985,13.5487,0.050393,21510,eb7c7be7c37b30cd
+labyrinth,"rejection, cheaper parent",0,True,14.6467,14.2359,0.0577269,17148,0d915e59d906eece
+labyrinth,"rejection, cheaper parent",1,True,14.4924,13.5631,0.0415157,20721,945f3ed7ba52f684
+labyrinth,"rejection, cheaper parent",2,True,14.613,13.568,0.0415587,16643,caa2ef43da987075
+labyrinth,"rejection, cheaper parent",3,True,14.4783,13.6823,0.0499816,18405,d46da1595f5e585c
+labyrinth,"rejection, cheaper parent",4,True,14.5406,13.5645,0.0645766,20826,39075c4502e5549d
+labyrinth,"rejection, cheaper parent",5,True,14.5326,13.8257,0.0447301,20473,3cd88b0c1deee7d4
+labyrinth,"rejection, cheaper parent",6,True,14.5694,13.7791,0.0453257,18274,0b1d189b9565078d
+labyrinth,"rejection, cheaper parent",7,True,14.5439,13.548,0.0433167,17564,cf236da6f3c30368
+labyrinth,"rejection, cheaper parent",8,True,14.6375,14.2179,0.0423786,17190,888325cb8d073482
+labyrinth,"rejection, cheaper parent",9,True,14.5573,13.5938,0.0510269,16945,bf0e5bca7725bd23
+labyrinth,"rejection, cheaper parent",10,True,14.552,14.0653,0.0519146,17545,508d9ecd760c118d
+labyrinth,"rejection, cheaper parent",11,True,14.4784,13.5479,0.0436036,21238,5711a6e85917f880
+labyrinth,"rejection, cheaper parent",12,True,14.5786,13.4336,0.0427545,22810,bbbd8b98d8550f47
+labyrinth,"rejection, cheaper parent",13,True,14.4984,13.6921,0.043159,18679,3907115ced4b8a3d
+labyrinth,"rejection, cheaper parent",14,True,14.462,13.4987,0.0664629,20323,29926a4c127060e6
+labyrinth,"rejection, cheaper parent",15,True,14.4667,13.6414,0.0513655,18871,a104a31ef071b418
+labyrinth,"rejection, cheaper parent",16,True,14.479,13.6682,0.0437997,22657,39885c2eb49c7866
+labyrinth,"rejection, cheaper parent",17,True,14.5013,13.5838,0.0529972,22910,33957f6520c549b7
+labyrinth,"rejection, cheaper parent",18,True,14.5476,13.5243,0.0566816,20390,78e3fa72927ad4b9
+labyrinth,"rejection, cheaper parent",19,True,14.508,13.5406,0.0483367,18731,31a110fd74d91929

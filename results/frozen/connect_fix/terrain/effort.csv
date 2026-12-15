@@ -1,0 +1,8 @@
+,first path [s],first path [s],first path [s],within 2% of the best [s],within 2% of the best [s],within 2% of the best [s],surface lengths computed,surface lengths computed,surface lengths computed
+,mountain,serpentine,labyrinth,mountain,serpentine,labyrinth,mountain,serpentine,labyrinth
+AORRTC*,0.01,0.03,0.05,0.29,1.79,2.11,"29,790","23,442","18,427"
+AORRTC-rs,0.01,0.03,0.05,0.79,never,never,"156,047","52,344","32,894"
+AORRTC-r,0.01,0.02,0.04,0.27,1.73,4.51,"10,030","8,694","11,234"
+RRT-Connect,0.03,0.07,0.17,never,never,never,331,345,494
+AORRTC-i,not reported,not reported,not reported,never,never,never,2,2,4
+RRT-Connect-i,0.12,0.16,0.21,never,never,never,27,28,28

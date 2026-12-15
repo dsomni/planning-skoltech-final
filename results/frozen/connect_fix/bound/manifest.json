@@ -1,0 +1,237 @@
+{
+  "machine": {
+    "platform": "Linux-7.1.10-2-liquorix-amd64-x86_64-with-glibc2.35",
+    "python": "3.13.18",
+    "logical_cpus": 24,
+    "workers": 8
+  },
+  "source_hash": "d768caff92d966eb",
+  "main_runs": 2800,
+  "sensitivity_rows": 0,
+  "unique_runs": 2800,
+  "planned_rows": 2800,
+  "complete": true,
+  "config": {
+    "common": {
+      "range": 0.5,
+      "simplify": true,
+      "simplify_iters": 150,
+      "sampler": "rejection"
+    },
+    "batch_size": 128,
+    "variants": {
+      "original": {
+        "bound_policy": "strict",
+        "batch_size": null
+      },
+      "strict": {
+        "bound_policy": "strict"
+      },
+      "fixed05": {
+        "bound_policy": "fixed",
+        "epsilon": 0.05
+      },
+      "fixed10": {
+        "bound_policy": "fixed",
+        "epsilon": 0.1
+      },
+      "fixed20": {
+        "bound_policy": "fixed",
+        "epsilon": 0.2
+      },
+      "stagnation": {
+        "bound_policy": "stagnation",
+        "patience": 2,
+        "epsilon": 0.1
+      },
+      "adaptive": {
+        "bound_policy": "adaptive",
+        "saturation": 5,
+        "epsilon": 0.2
+      }
+    },
+    "stages": {
+      "reference": {
+        "seeds": [
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114,
+          115,
+          116,
+          117,
+          118,
+          119
+        ],
+        "queries": {
+          "moonwalker": [
+            0,
+            1,
+            2
+          ],
+          "se2": [
+            0
+          ],
+          "panda": [
+            0
+          ]
+        },
+        "time": {
+          "moonwalker": [
+            10.0
+          ],
+          "se2": [
+            10.0
+          ],
+          "panda": [
+            12.0
+          ]
+        }
+      },
+      "short": {
+        "seeds": [
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114,
+          115,
+          116,
+          117,
+          118,
+          119
+        ],
+        "queries": {
+          "moonwalker": [
+            0,
+            1,
+            2
+          ],
+          "se2": [
+            0
+          ],
+          "panda": [
+            0
+          ]
+        },
+        "time": [
+          0.1,
+          1.0
+        ]
+      },
+      "work": {
+        "seeds": [
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114,
+          115,
+          116,
+          117,
+          118,
+          119
+        ],
+        "queries": {
+          "moonwalker": [
+            0,
+            1,
+            2
+          ],
+          "se2": [
+            0
+          ],
+          "panda": [
+            0
+          ]
+        },
+        "work": [
+          1000
+        ]
+      },
+      "pilot": {
+        "seeds": [
+          0,
+          1,
+          2
+        ],
+        "queries": {
+          "moonwalker": [
+            0,
+            1,
+            2
+          ],
+          "se2": [
+            0
+          ]
+        },
+        "work": [
+          1000,
+          3000,
+          10000
+        ]
+      },
+      "sensitivity": {
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "queries": {
+          "moonwalker": [
+            0
+          ],
+          "se2": [
+            0
+          ]
+        },
+        "work": [
+          1000
+        ],
+        "epsilon": [
+          0.05,
+          0.1,
+          0.2
+        ],
+        "saturation": [
+          2,
+          5,
+          10
+        ]
+      }
+    }
+  }
+}
