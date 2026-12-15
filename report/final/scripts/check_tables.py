@@ -4,14 +4,13 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-
-from make_figures import BOUND, FROZEN
+from make_figures import BOUND, FIXED
 
 tex = (Path(__file__).resolve().parents[1] / "main.tex").read_text()
 
 
 def rows(label):
-    body = tex.split(rf"\label{{{label}}}")[1].split(r"\midrule")[1].split(r"\bottomrule")[0]
+    body = tex.split(rf"\label{{{label}}}")[1].split(r"\midrule", 1)[1].split(r"\bottomrule")[0].replace(r"\midrule", "")
     out = {}
     for line in body.split(r"\\"):
         cells = [re.sub(r"\\textbf\{(.*?)\}", r"\1", c).replace("$", "").replace(r"\%", "").replace(r"\,s", "").strip() for c in line.split("&")]
@@ -33,7 +32,7 @@ def check(where, shown, value):
 
 
 maps = ("mountain", "serpentine", "labyrinth")
-g = pd.read_csv(FROZEN / "moonwalker_comparison" / "runs.csv")
+g = pd.read_csv(FIXED / "terrain" / "runs.csv")
 best = g.groupby("map").cost.min()
 for planner, cells in rows("tab:terrain").items():
     for i, m in enumerate(maps):
@@ -41,31 +40,43 @@ for planner, cells in rows("tab:terrain").items():
         check((planner, m), cells[2 * i], median)
         check((planner, m, "gap"), cells[2 * i + 1], 100 * (median / best[m] - 1))
 
-slalom = pd.read_csv(FROZEN / "piano_cost_slalom" / "quality.csv").set_index("label")
-arm = pd.read_csv(FROZEN / "panda_cost_table_pick" / "quality.csv").set_index("label")
+pilots = pd.read_csv(FIXED / "pilots.csv").groupby(["study", "planner"])[["cost", "length"]].median()
 for planner, cells in rows("tab:pilots").items():
-    for d, (a, b) in ((slalom, cells[:2]), (arm, cells[2:])):
-        if a != "--":
-            check((planner, "cost"), a, d.objective_cost_med[planner])
-            check((planner, "length"), b, d.space_length_med[planner])
+    for study, (cost, length) in (("slalom", cells[:2]), ("table_pick", cells[2:])):
+        if cost != "--":
+            check((study, planner, "cost"), cost, pilots.cost[study, planner])
+            check((study, planner, "length"), length, pilots.length[study, planner])
 
-a = pd.read_csv(FROZEN / "panda_ablation" / "summary.csv").set_index("variant")
+a = pd.read_csv(FIXED / "ablation.csv")
+a["cost"] = a.cost.fillna(np.inf)
+medians = a.pivot_table(index="problem", columns="variant", values="cost", aggfunc="median")
+above = a.assign(gap=100 * (a.cost / a.groupby("problem").cost.transform("min") - 1)).groupby("variant").gap.median()
 key = {r"\quad not in \textsc{Connect} only": "official placement", r"\alpha=0.25": "alpha = 0.25", r"\alpha=4": "alpha = 4"}
-for variant, (pairs, change, first, gap) in rows("tab:ablation").items():
-    r = a.loc[key.get(variant, variant)]
-    values = dict(zip(a.columns, r))
+for variant, (pairs, change, loss, gap) in rows("tab:ablation").items():
+    v = key.get(variant, variant)
     if pairs != "--":
         better, worse = pairs.split(" / ")
-        check((variant, "better"), better, values["problems better"])
-        check((variant, "worse"), worse, values["problems worse"])
-        check((variant, "change"), change, float(values["typical change of the median cost [%]"]))
-    check((variant, "first"), first, values["median first path time [s]"])
-    check((variant, "gap"), gap, values["median cost above best known [%]"])
+        check((variant, "better"), better, (medians[v] < medians.full - 1e-6).sum())
+        check((variant, "worse"), worse, (medians[v] > medians.full + 1e-6).sum())
+        check((variant, "change"), change, (100 * (medians[v] / medians.full - 1)).median())
+        check((variant, "loss"), loss, (100 * (medians[v] / medians.full - 1)).max())
+    check((variant, "gap"), gap, above[v])
 
 d = pd.read_csv(BOUND / "runs.csv")
 d = d[d.stage == "reference"]
 m = d.assign(cost=np.where(d.solved & d.valid_path, d.final_cost, np.inf)).groupby(["map", "variant"]).cost.median()
 for task, cells in rows("tab:bound").items():
-    for variant, shown in zip(("original", "strict", "fixed05", "fixed10", "fixed20", "stagnation", "adaptive"), cells):
+    for variant, shown in zip(("original", "strict", "fixed05", "fixed10", "fixed20", "stagnation", "adaptive"), cells, strict=True):
         check((task, variant), shown, m[task.lower().replace(" ", "_"), variant])
+s = pd.read_csv(FIXED / "seeding.csv")
+s = s.assign(cost=s.final_cost.where(s.solved)).pivot(index=["case", "seed"], columns="mode", values="cost")
+saving = (100 * (1 - s.div(s.fresh, axis=0))).groupby("case").median()
+for task, cells in rows("tab:seeding").items():
+    name = task.lower()
+    case = "se2/" + name.split()[-1] if name.startswith("se(2)") else next((x for x in saving.index if name.replace(" ", "_") in x), None)
+    if case is None:
+        print("not checked:", task)
+        continue
+    for mode, shown in zip(("half_sparse", "half_eta", "bi_sparse", "bi_eta", "bi_eta2", "bi_eta4"), cells, strict=True):
+        check((task, mode), shown, saving.loc[case, mode])
 print(f"{checked} numbers checked, {bad} mismatches")

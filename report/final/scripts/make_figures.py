@@ -1,8 +1,9 @@
 """Figures of the paper. Run from anywhere with the Python of the team repository.
 
-Quantitative figures (ablation, relaxation) are drawn from the saved CSV files. The path and convergence
-panels reuse the pixels of the saved notebook figures; only the axis labels are set again in a readable size.
+Convergence, ablation and relaxation are drawn from the saved results in results/frozen/connect_fix/. The path
+panels reuse the pixels of saved figures; only the labels are set again in a readable size.
 """
+import json
 from pathlib import Path
 
 import matplotlib
@@ -12,14 +13,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.lines import Line2D
+from matplotlib.ticker import MaxNLocator
 from PIL import Image
+from scipy.stats import binom
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / "figures"
-# The scripts live in <repo>/report/final/scripts, regardless of the checkout name.
-REPO = HERE.parents[2]
+REPO = next(d for d in (HERE.parents[2], HERE.parents[1] / "planning-skoltech-final") if (d / "results" / "frozen").exists())
 FROZEN = REPO / "results" / "frozen"
-BOUND = FROZEN / "07_bound_relaxation"
+FIXED = FROZEN / "connect_fix"  # written by scripts/rerun_connect_fix.py
+BOUND = FIXED / "bound"
 
 plt.rcParams.update({"font.family": "serif", "font.serif": ["STIXGeneral"], "mathtext.fontset": "stix", "font.size": 8,
                      "axes.titlesize": 8, "axes.labelsize": 8, "xtick.labelsize": 7, "ytick.labelsize": 7,
@@ -32,8 +35,8 @@ def save(fig, name):
 
 
 def paths():
-    walk = np.asarray(Image.open(FROZEN / "moonwalker_comparison" / "paths.png").convert("RGB"))
-    panels = [(walk[50:714, l:r], t) for l, r, t in ((84, 748, "(a) Mountain"), (825, 1489, "(b) Serpentine"), (1566, 2230, "(c) Labyrinth"))]
+    walk = np.asarray(Image.open(FIXED / "terrain" / "paths.png").convert("RGB"))
+    panels = [(walk[50:714, x0:x1], t) for x0, x1, t in ((84, 748, "(a) Mountain"), (825, 1489, "(b) Serpentine"), (1566, 2230, "(c) Labyrinth"))]
     for name, title in (("aorrtc-i", "(d) Slalom, AORRTC-i"), ("aorrtc_star", "(e) Slalom, AORRTC*")):
         im = np.asarray(Image.open(FROZEN / "piano_cost_slalom" / "paths" / f"{name}_path.png").convert("RGB"))
         dark = im.sum(axis=2) < 120
@@ -41,7 +44,7 @@ def paths():
         cols = np.flatnonzero(dark.sum(axis=0) > 0.6 * im.shape[0])
         panels.append((im[rows[0] + 2:rows[-1] - 1, cols[0] + 2:cols[-1] - 1], title))
     fig, axes = plt.subplots(1, 5, figsize=(7.16, 1.72))
-    for ax, (im, title) in zip(axes, panels):
+    for ax, (im, title) in zip(axes, panels, strict=True):
         ax.imshow(im, extent=(0, 10, 0, 10), interpolation="lanczos")
         ax.set(title=title, xticks=(), yticks=())
     handles = [Line2D([], [], color="C1", lw=1.5, label="AORRTC*"), Line2D([], [], color="C4", lw=1.5, ls="--", label="AORRTC-r"),
@@ -52,33 +55,50 @@ def paths():
     save(fig, "paths")
 
 
+def median_interval(values, level=0.99):
+    """Nonparametric interval for the median of each column, from the order statistics."""
+    values, n, j = np.sort(values, axis=0), len(values), 1
+    while 1 - 2 * binom.cdf(j, n, 0.5) >= level:
+        j += 1
+    return values[j - 1], values[n - j]
+
+
 def convergence():
-    im = np.asarray(Image.open(FROZEN / "moonwalker_comparison" / "convergence.png").convert("RGB"))
-    grey = np.asarray(Image.open(FROZEN / "moonwalker_comparison" / "convergence.png").convert("L")).astype(int)
-    labels = {"Mountain": (15.2, 14.8, 14.4, 14.0, 13.6), "Serpentine": (18.4, 17.6, 16.8, 16.0, 15.2, 14.4), "Labyrinth": (19, 18, 17, 16, 15)}
+    runs = pd.DataFrame(json.loads((FIXED / "terrain" / "curves.json").read_text()))
+    style = [("RRT-Connect-i", "0.6", "--"), ("RRT-Connect", "0.25", "--"), ("AORRTC-i", "C3", ""), ("AORRTC-r", "C4", "--"),
+             ("AORRTC-rs", "C2", "-"), ("AORRTC*", "C1", "-")]
+    grid = np.geomspace(0.01, 10, 300)
     fig, axes = plt.subplots(1, 3, figsize=(7.16, 1.95))
-    for ax, (name, values), (l, r) in zip(axes, labels.items(), ((95.5, 754.5), (843.5, 1503.5), (1571.5, 2230.5))):
-        ticks = np.flatnonzero(grey[30:640, int(l) - 4] < 120) + 30
-        ticks = [g.mean() for g in np.split(ticks, np.flatnonzero(np.diff(ticks) > 2) + 1)]
-        ticks = [t for t in ticks if 38 < t < 628]
-        assert len(ticks) == len(values), (name, ticks)
-        top, bottom, left, right = 37, 628, int(l) + 2, int(r) + 12  # keeps the whole diamond at 10 s
-        ax.imshow(im[top:bottom, left:right], extent=(left, right, bottom, top), aspect="auto", interpolation="lanczos")
-        ax.set_yticks(ticks, [f"{v:g}" for v in values])
-        ax.set_xticks([l + (r - l) * k / 3 for k in range(4)], ["0.01", "0.1", "1", "10"])
+    for ax, name in zip(axes, ("mountain", "serpentine", "labyrinth"), strict=True):
+        ends = []
+        for planner, colour, dash in style:
+            curves = runs[(runs["map"] == name) & (runs.planner == planner)].curve
+            # AORRTC-i reports its only path shortly after the deadline: shown at the right edge.
+            best = np.array([[min((c for at, c in curve if at <= t or (t == grid[-1] and at < 10.5)), default=np.inf) for t in grid] for curve in curves])
+            median, (low, high) = np.median(best, axis=0), median_interval(best)
+            has = np.isfinite(median)
+            ends.append(median[-1])
+            if not dash:
+                ax.plot([10], median[-1:], "D", color=colour, ms=3.5, clip_on=False, zorder=6)
+                continue
+            ax.plot(grid[has], median[has], color=colour, ls=dash, lw=1.3)
+            ax.fill_between(grid[has], low[has], np.where(np.isfinite(high), high, 1e3)[has], color=colour, alpha=0.13, lw=0)
+        room = 0.12 * (max(ends) - min(ends))
+        ax.set(title=name.capitalize(), xlabel="time [s]", xscale="log", xlim=(0.01, 10), ylim=(min(ends) - room, max(ends) + 2 * room))
+        ax.set_xticks([0.01, 0.1, 1, 10], ["0.01", "0.1", "1", "10"])
+        ax.yaxis.set_major_locator(MaxNLocator(5))
         ax.spines[["top", "right"]].set_visible(False)
-        ax.set(title=name, xlabel="time [s]")
+        ax.grid(alpha=0.25, lw=0.5)
     axes[0].set_ylabel("median surface cost [m]")
-    style = [("AORRTC*", "C1", "-"), ("AORRTC-rs", "C2", "-"), ("AORRTC-r", "C4", "--"), ("RRT-Connect", "0.25", "--")]
-    handles = [Line2D([], [], color=c, ls=s, lw=1.3, label=n) for n, c, s in style]
-    handles += [Line2D([], [], color="C3", marker="D", ls="", ms=4, label="AORRTC-i (OMPL)"), Line2D([], [], color="0.6", ls="--", lw=1.3, label="RRT-Connect-i (OMPL)")]
-    fig.subplots_adjust(left=0.065, right=1, top=0.9, bottom=0.31, wspace=0.2)
+    handles = [Line2D([], [], color=c, ls=s, lw=1.3, label=n + (" (OMPL)" if n.endswith("-i") else "")) if s
+               else Line2D([], [], color=c, marker="D", ls="", ms=3.5, label=n + " (OMPL)") for n, c, s in style[::-1]]
+    fig.subplots_adjust(left=0.065, right=0.995, top=0.9, bottom=0.31, wspace=0.2)
     fig.legend(handles=handles, loc="lower center", ncols=6, frameon=False, columnspacing=1.2, handlelength=1.8)
     save(fig, "convergence")
 
 
 def ablation():
-    f = pd.read_csv(FROZEN / "panda_ablation" / "runs.csv")
+    f = pd.read_csv(FIXED / "ablation.csv")
     f["cost"] = f.cost.fillna(np.inf)
     m = f.pivot_table(index="problem", columns="variant", values="cost", aggfunc="median")
     change = 100 * (m.div(m["full"], axis=0) - 1)
