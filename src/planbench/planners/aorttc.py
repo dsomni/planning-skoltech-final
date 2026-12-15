@@ -442,8 +442,15 @@ class AORRTC(Planner):
         root: State,
         cost_bounded: bool,
     ) -> tuple[str, int, float]:
-        """Greedily extend the opposite tree with the remaining global budget."""
+        """Greedily extend the opposite tree with the remaining global budget.
+
+        Stops when a step adds the same state as the step before. This happens
+        because the cheaper-parent search lowers the cost of the new vertex: it
+        is then farther from ``remaining`` than the old vertex, which is nearest
+        again, and the same step would repeat until the budget is used up.
+        """
         status, index, cost = ADVANCED, -1, 0.0
+        previous: State | None = None
         while status == ADVANCED:
             if self._search_exhausted():
                 return TRAPPED, index, cost
@@ -460,6 +467,11 @@ class AORRTC(Planner):
             )
             if status == TRAPPED:
                 return TRAPPED, index, cost
+            if status == ADVANCED:
+                state = tree.state(index).copy()
+                if previous is not None and np.array_equal(state, previous):
+                    return TRAPPED, index, cost
+                previous = state
         return status, index, cost
 
     def _sample(
@@ -636,7 +648,9 @@ class AORRTC(Planner):
                 if path is None:
                     # Sampling itself does not consume extension work. A wholly
                     # unsuccessful sample loop must not spin on work-only runs.
-                    if self.tracker.work == start_work and not self._exhausted():
+                    # With a time limit, the planner keeps sampling until it ends.
+                    stalled = self.tracker.work == start_work and not self._exhausted()
+                    if stalled and self.tracker.budget.max_time is None:
                         return "sampling_stalled"
                     if self._batch_end is None:
                         break

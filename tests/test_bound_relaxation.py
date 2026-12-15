@@ -136,6 +136,14 @@ def test_sampling_stall_does_not_spin_with_work_only_budget(monkeypatch) -> None
     assert not result.solved and result.stats.iterations == 0
 
 
+def test_sampling_stall_uses_the_whole_time_limit(monkeypatch) -> None:
+    """Useless samples must not end a run that still has time."""
+    planner = AORRTC(make_moonwalker_task())
+    monkeypatch.setattr(planner, "_sample", lambda *args: None)
+    result = planner.solve(Budget(max_time=0.05))
+    assert result.status == "timeout" and result.wall_time >= 0.05
+
+
 def test_shortcut_win_requires_over_bound_raw_candidate_and_valid_endpoint(monkeypatch) -> None:
     """Only improvements from previously excluded candidates count as wins."""
     task = make_moonwalker_task(flat=True)

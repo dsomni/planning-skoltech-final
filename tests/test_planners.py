@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 
 from planbench.core.path import simplify_path
 from planbench.core.planner import Budget
 from planbench.core.validate import validate_path
-from planbench.envs import make_moonwalker_task, make_se2_task
+from planbench.envs import (
+    load_moonwalker_map,
+    make_moonwalker_task,
+    make_moonwalker_task_from_map,
+    make_se2_task,
+)
 from planbench.planners import (
     AORRTC,
     AORRTCR,
@@ -227,3 +234,24 @@ def test_invalid_sampler_rejected() -> None:
 
     with pytest.raises(ValueError):
         AORRTCParams(sampler="not-a-sampler")
+
+
+def test_connect_stops_when_a_step_repeats() -> None:
+    """One CONNECT call must not add the same vertex until the budget ends."""
+
+    class Recorder(AORRTCR):
+        longest = 0
+
+        def _connect_bounded(self, *args, **kwargs):
+            before = self.tracker.work
+            result = super()._connect_bounded(*args, **kwargs)
+            self.longest = max(self.longest, self.tracker.work - before)
+            return result
+
+    path = Path(__file__).resolve().parents[1] / "data" / "moonwalker" / "labyrinth" / "map.json"
+    for seed in range(3):
+        task = make_moonwalker_task_from_map(load_moonwalker_map(path))
+        planner = Recorder(task, seed=seed, range=0.5)
+        planner.solve(Budget(max_work=3000))
+        # The map is 10 m wide, so a direct connection needs about 30 steps of 0.5 m.
+        assert planner.longest < 100
