@@ -3,8 +3,9 @@
 import numpy as np
 from scipy.stats import ks_2samp
 
-import aorrtc as A
-from helpers import Budget, make_simplify, problem
+from . import aorrtc as A
+
+from .helpers import Budget, make_simplify, problem
 from planbench.core.metric import NeighborMetric
 from planbench.core.tree import Tree as TeamTree
 from planbench.core.validate import validate_path
@@ -157,6 +158,29 @@ def check_sampler(sampler):
     if sampler == "direct":
         _check_direct()
 
+
+
+def check_shared_sampler(sampler):
+    """Check the shared direct/rejection sampler on the discs problem."""
+    from planbench.planners.aorttc import sample_informed
+
+    task, rng, c_max = problem(), np.random.default_rng(5), 9.0
+    s = task.space
+    x = np.array([
+        sample_informed(s, task.start, task.goal, c_max, rng, Budget(max_time=20), sampler=sampler)
+        for _ in range(4000)
+    ])
+    f = s.distance_many(x, task.start) + s.distance_many(x, task.goal)
+    assert (f < c_max).all(), "a sample is outside the informed set"
+    assert all(s.contains(q) for q in x), "a sample is outside the bounds"
+    assert not ((x == s.low) | (x == s.high)).any(), "samples lie exactly on the border of the map"
+    ref = rng.uniform(s.low, s.high, (60000, 2))
+    ref = ref[s.distance_many(ref, task.start) + s.distance_many(ref, task.goal) < c_max]
+    bins = [np.linspace(-4, 4, 9), np.linspace(-3, 3, 5)]
+    p, q = (np.histogram2d(*a.T, bins=bins)[0] / len(a) for a in (x, ref))
+    tv = 0.5 * np.abs(p - q).sum()
+    assert tv < 0.06, f"samples are not uniform in the informed set (total variation {tv:.3f}, expected < 0.06)"
+    print(f"shared sample_informed ({sampler}): OK, total variation {tv:.3f}")
 
 def _check_direct():
     """Extra tests for direct sampling: no bound, an impossible bound, and the 7-D Panda joint space."""

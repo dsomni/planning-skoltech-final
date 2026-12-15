@@ -1,11 +1,11 @@
-"""Videos of paths found by `aorrtc`, for the Panda scenes and the maze (rendered with MuJoCo).
+"""Videos of paths found by `aorrtc`, for the Panda scenes (rendered with MuJoCo).
 
 MuJoCo only draws. The pose of every Panda link comes from the kinematics the planner uses, so the video shows
 exactly the configurations on the path. No physics is simulated.
 The stand under the Panda and the floor are decoration: the planner does not know them.
 The meshes in panda_meshes/ come from franka_description (Franka Emika, Apache 2.0).
 
-Run `python path_video.py box`, `maze` or `table_pick`.
+Run `python path_video.py box` or `table_pick`.
 """
 
 from __future__ import annotations
@@ -21,13 +21,19 @@ os.environ.setdefault("MUJOCO_GL", "egl")  # render without a window
 
 import mujoco
 import numpy as np
+from matplotlib import get_data_path
 from PIL import Image, ImageDraw, ImageFont
 from scipy.spatial.transform import Rotation
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # aorrtc.py and helpers.py
-
 MESHES = Path(__file__).parent / "panda_meshes"
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+FONT = next(
+    str(path)
+    for path in (
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        Path(get_data_path()) / "fonts" / "ttf" / "DejaVuSans.ttf",
+    )
+    if path.exists()
+)
 GREEN, ORANGE, PURPLE, BLUE = (0.17, 0.63, 0.17), (1.0, 0.5, 0.05), (0.58, 0.4, 0.74), (0.12, 0.47, 0.71)
 GREY = (0.62, 0.66, 0.72)
 PANEL = 400  # width of the text panel in a video
@@ -40,7 +46,7 @@ def _quat(matrix):
 
 
 class Scene:
-    """Common part of both scenes: light, floor and drawing. Use `PandaScene` or `MazeScene`.
+    """Common part of the scenes: light, floor and drawing. Use `PandaScene`.
 
     Args:
         task (Task): The planning task.
@@ -158,32 +164,6 @@ class PandaScene(Scene):
         return self.robot.forward_kinematics(q)["panda_grasptarget"][:3, 3]
 
 
-class MazeScene(Scene):
-    """The PointMaze task: a ball between walls, e.g. `helpers.problem("maze")`."""
-
-    views = ((50, -42, 6.6), (90, -60, 5.8), (130, -46, 6.4))
-    lookat = (0.0, 0.0, 0.0)
-    tube = 0.018
-    ground = (0.7, 0.71, 0.72)
-
-    def build(self, spec, world):
-        space, self.floor = self.task.space, 0.0
-        for x0, y0, x1, y1 in space.walls:
-            world.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, size=[(x1 - x0) / 2, (y1 - y0) / 2, 0.15], pos=[(x0 + x1) / 2, (y0 + y1) / 2, 0.15],
-                           rgba=[0.5, 0.56, 0.64, 1])
-        for copy, colour in (("robot", [0.1, 0.1, 0.12, 1]), ("ghost", [*GREEN, 0.45])):
-            world.add_body(name=copy, mocap=True).add_geom(type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[space.radius, 0, 0], rgba=colour,
-                                                           group=0 if copy == "robot" else 4)
-
-    def place(self, copy, q):
-        """Put the ball (or the goal mark) at position q."""
-        self.move(copy, [*q, self.task.space.radius])
-
-    def marker(self, q):
-        """Centre of the ball, shape (3,)."""
-        return np.array([*q, self.task.space.radius])
-
-
 def motion(space, path, step):
     """States along the path, `step` apart in joint space; both ends and every waypoint are included."""
     out = [path[0]]
@@ -209,13 +189,25 @@ def ffmpeg():
     return str(found)
 
 
+def _h264_encoder(program):
+    """Pick an H.264 encoder that the installed ffmpeg actually provides."""
+    listing = subprocess.run([program, "-hide_banner", "-encoders"], capture_output=True, text=True, check=False).stdout
+    for encoder in ("libx264", "libopenh264"):
+        if encoder in listing:
+            return encoder
+    raise RuntimeError("ffmpeg has no H.264 encoder (install libx264 or libopenh264)")
+
+
 def write_video(frames, path, fps=30):
     """Save pictures as an H.264 video that browsers, VS Code and PowerPoint can play."""
+    program = ffmpeg()
+    encoder = _h264_encoder(program)
+    rate = ["-crf", "20"] if encoder == "libx264" else ["-b:v", "4M"]
     process = None
     for im in frames:
         if process is None:
-            process = subprocess.Popen([ffmpeg(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{im.width}x{im.height}",
-                                        "-r", str(fps), "-i", "-", "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+            process = subprocess.Popen([program, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{im.width}x{im.height}",
+                                        "-r", str(fps), "-i", "-", "-c:v", encoder, *rate, "-pix_fmt", "yuv420p", "-movflags", "+faststart",
                                         str(path)], stdin=subprocess.PIPE)
         process.stdin.write(im.convert("RGB").tobytes())
     process.stdin.close()
@@ -227,7 +219,7 @@ def path_video(scene, history, show, output, title, unit, speed, fps=30, cost=No
     """Video of one planner run: first the task, then one drive along each path, then the last path from another side.
 
     Args:
-        scene (Scene): `PandaScene(task)` or `MazeScene(task)`.
+        scene (Scene): `PandaScene(task)`.
         history (list): What `aorrtc` returned, or any list of objects with `path`, `cost` and `time`.
         show (list): Which solutions to drive, at most three, e.g. [0, 1, -1] for the first two and the last.
         output (str | Path): Name of the .mp4 file.
@@ -283,13 +275,12 @@ def path_video(scene, history, show, output, title, unit, speed, fps=30, cost=No
 
 
 def demo(name):
-    """Run `aorrtc` on "box/1" or "maze" and save the video. The budget is work, so the paths are always the same."""
-    import aorrtc as A
-    import helpers as H
+    """Run `aorrtc` on "box/1" and save the video. The budget is work, so the paths are always the same."""
+    from planbench.viz.aorrtc_ablation import aorrtc as A
+    from planbench.viz.aorrtc_ablation import helpers as H
 
     scene, seed, work, show, output, title, unit = {
         "box/1": (PandaScene, 8, 250_000, [0, 1, 2], "panda_box.mp4", "Panda, box/1\nMove the hand to the\nred can inside the box", "rad"),
-        "maze": (MazeScene, 2, 45_000, [0, 1, -1], "maze.mp4", "Maze\nMove the ball around\nthe wall to the goal", "m"),
     }[name]
     task, rng = H.problem(name), np.random.default_rng(seed)
     history = A.aorrtc(task.space, task.start, task.goal, rng, H.Budget(max_work=work), A.Options(), H.make_simplify(task, rng))
@@ -326,4 +317,4 @@ def table_pick(output="panda_table_pick.mp4"):
 
 
 if __name__ == "__main__":
-    print({"box": lambda: demo("box/1"), "maze": lambda: demo("maze"), "table_pick": table_pick}[sys.argv[1]]())
+    print({"box": lambda: demo("box/1"), "table_pick": table_pick}[sys.argv[1]]())

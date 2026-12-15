@@ -7,7 +7,7 @@ import hashlib
 import os
 import time
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import asdict
+from dataclasses import asdict, is_dataclass
 from pathlib import Path
 
 for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):  # one thread per run, so parallel runs do not compete
@@ -24,12 +24,17 @@ from planbench.core.planner import Budget as _Budget
 from planbench.core.planner import BudgetTracker
 from planbench.core.validate import validate_path
 from planbench.envs import make_moonwalker_task
+from planbench.planners import AORRTC
 from planbench.viz.planar import plot_task
 
-import rotate3d
+import planbench.planners.aorttc as planner_module
+import planbench.planners.common  # included in the experiment cache key
 
-HERE = Path(__file__).parent
-CACHE = HERE.parent / "cache"  # saved results of the long experiments
+from . import rotate3d
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[3]
+CACHE = REPO / "results" / "frozen" / "panda_ablation" / "cache"  # saved results of the long experiments
 START, GOAL, PATH, CAND = "tab:green", "tab:red", "tab:blue", "tab:orange"
 DISCS = ((0, -1.3, 0.5), (0, -0.45, 0.5), (0, 1.35, 0.55), (0, 2.3, 0.6), (-2, 0.2, 0.55), (2, 0.6, 0.5))
 
@@ -37,13 +42,9 @@ DISCS = ((0, -1.3, 0.5), (0, -0.45, 0.5), (0, 1.35, 0.55), (0, 2.3, 0.6), (-2, 0
 # ------------------------------------------------------------------ problems and budget
 @functools.cache
 def problem(name="discs"):
-    """"discs" (2-D, main example), "maze", or a Panda request such as "box/1"."""
+    """"discs" (2-D, main example) or a Panda request such as "box/1"."""
     if name == "discs":
         return make_moonwalker_task(flat=True, objective="path_length", obstacles=DISCS, name="discs")
-    if name == "maze":
-        from maze import make_maze_task
-
-        return make_maze_task()
     from planbench.envs.mbm import make_mbm_task
 
     scene, request = name.split("/")
@@ -276,7 +277,7 @@ def animate_aorrtc(task, seed=6, max_work=900, opts=None):
         max_work (int, optional): Work budget. More work means more steps to watch. Defaults to 900.
         opts (Options, optional): Options of the planner. Defaults to None (the full planner).
     """
-    import search_player  # imports aorrtc, so load it only when it is needed
+    from . import search_player  # imports aorrtc, so load it only when it is needed
 
     if task.name != "discs":
         raise ValueError("the animation only knows the obstacles of the `discs` map")
@@ -416,32 +417,37 @@ def show_progress(histories, x="work", labels=None, ax=None, end=None):
 
 
 # ------------------------------------------------------------------ experiments
-def _one_run(job):
-    import aorrtc as A
+def _variant_kwargs(variant):
+    """Parameters of one variant as planner kwargs (dataclass or mapping)."""
+    return asdict(variant) if is_dataclass(variant) else dict(variant)
 
-    label, opts, name, seed, max_work, max_time = job
-    task, rng = problem(name), np.random.default_rng(seed)
-    budget = Budget(max_work, max_time)
-    h = A.aorrtc(task.space, task.start, task.goal, rng, budget, opts, make_simplify(task, rng))
-    seconds = budget.elapsed()
-    if max_time is not None:  # shortcutting may finish after the deadline; that result does not count
+
+def _one_run(job):
+    label, variant, name, seed, max_work, max_time = job
+    task = problem(name)
+    result = AORRTC(task, seed=seed, **_variant_kwargs(variant)).solve(_Budget(max_work=max_work, max_time=max_time))
+    h = result.events
+    if max_time is not None:  # a solution recorded after the deadline does not count
         h = [s for s in h if s.time <= max_time]
     ok = bool(h) and validate_path(task.space, task.objective, h[-1].path, start=task.start, goal=task.goal).valid
     return {"variant": label, "problem": name, "seed": seed, "solved": ok, "cost": h[-1].cost if ok else np.inf,
             "first_cost": h[0].cost if ok else np.inf, "first_time": h[0].time if ok else np.inf,
-            "improvements": max(0, len(h) - 1), "work": budget.work, "seconds": seconds,
+            "improvements": max(0, len(h) - 1), "work": result.stats.iterations, "seconds": result.wall_time,
             "curve": [(s.work, s.time, s.cost) for s in h] if ok else []}
 
 
 def run_experiment(variants, problems, seeds, *, max_work=None, max_time=None, workers=8):
     """Run every variant on every problem with the same seeds.
 
-    Results are saved in cache/. Changing aorrtc.py or any setting triggers a new run.
+    Results are saved in cache/. Changing the shared AORRTC planner or any setting triggers a new run.
     """
-    key = repr(({k: asdict(v) for k, v in variants.items()}, list(problems), list(seeds), max_work, max_time))
+    key = repr(({k: _variant_kwargs(v) for k, v in variants.items()}, list(problems), list(seeds), max_work, max_time))
     import planbench.envs.mbm.primitives as prim
 
-    code = b"".join(Path(p).read_bytes() for p in (HERE / "aorrtc.py", __file__, prim.__file__))
+    code = b"".join(
+        Path(p).read_bytes()
+        for p in (Path(planner_module.__file__), Path(planbench.planners.common.__file__), __file__, prim.__file__)
+    )
     file = CACHE / (hashlib.sha1(key.encode() + code).hexdigest()[:12] + ".pkl")
     if file.exists():
         return pd.read_pickle(file)

@@ -1,5 +1,5 @@
 """
-AORRTC from scratch. You write this file; `main.ipynb` explains, checks and plots it.
+AORRTC from scratch. Notebook 04 explains it; it is study-local reference code, not a production planner.
 
 Line numbers (L12, L46, ...) refer to Algorithm 1 in the paper (page 4).
 
@@ -12,7 +12,7 @@ Conventions
     space.interpolate(a, b, t)        point at fraction t in [0, 1] from a to b
     space.is_motion_valid(a, b)       is the straight motion a -> b collision free?
     space.contains(x)                 inside the joint limits / map bounds?
-  Use only these and the code also runs on the maze, SE(2) and the 7-DoF Panda.
+  Use only these and the code also runs on SE(2) and the 7-DoF Panda.
 - The cost of a path is its length, or the sum of `Options.cost` over its edges if that is given.
     c      exact cost of an edge, from `edge_cost`: stored in the trees and used to compare paths
     c_hat  lower bound of c, always space.distance: used for sampling, cost bounds and filters

@@ -6,7 +6,7 @@ import uuid
 import numpy as np
 from IPython.display import HTML
 
-import aorrtc as A
+from . import aorrtc as A
 
 STEPS = ["draw a useful state and a cost (L15, L16)", "choose a parent (L17)", "step towards the state (L18, L19)",
          "look for a cheaper parent (L27-L32)", "let the other tree connect (L21)", "new best path, lower c_max (L5-L8)"]

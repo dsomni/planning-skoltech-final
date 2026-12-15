@@ -317,3 +317,24 @@ start-goal diagonal collision-free, which triggered OMPL AORRTC's
 zero-length-path degeneration and removed `AORRTC-i` from the mountain results.
 The construction notebook was rebuilt to save the updated map; the Moonwalker
 cost experiment was left un-rerun.
+
+## 2026-12-15 — Merge the AORRTC study into the shared layout
+
+Merged `dev` into `main` and moved the other member's AORRTC study to the
+shared AGENTS.md layout without dropping its content: notebooks are
+`notebooks/04_aorrtc_understanding.ipynb`,
+`notebooks/05_panda_ablation.ipynb` and
+`notebooks/06_moonwalker_comparison.ipynb`; frozen outputs are under
+`results/frozen/panda_ablation/`, `results/frozen/moonwalker_comparison/` and
+`results/frozen/aorrtc_understanding/`; support code is under
+`src/planbench/viz/aorrtc_ablation/`.
+
+The study-local reference implementation remains for the step-by-step
+Notebook 04 only. The Panda ablation and moonwalker comparison use the shared
+`planbench.planners.AORRTC` instead of a duplicate planner: `AORRTCParams` now
+has `sampler` (`"rejection"`/`"direct"`), `resample` and `resample_in_connect`;
+their defaults reproduce the previous shared planner exactly. The maze task and
+the old ad-hoc moonwalker/piano map constructions were removed, and the study
+animations now use the saved `mountain` and `slalom` maps from the latest
+`data/` definitions. The generated study cache is git-ignored; the member's
+final report is left for that member to write.

@@ -1,9 +1,10 @@
 """Videos of the moonwalker and the piano task: `moonwalker.mp4` and `piano.mp4`.
 
-- Moonwalker: two walkers on the 3-D hill. Both paths come from the team's planner, because `aorrtc` only knows path
-  length: one run uses the terrain cost (length on the surface), the other the flat distance seen from above.
-- Piano: one run of `aorrtc`. The two trees grow in (x, y, theta) while the rectangle moves in the corridor. The corridor
-  is narrower than in the team's task, where the rectangle hardly has to turn.
+- Moonwalker: two walkers on the saved `mountain` map from `data/moonwalker/`. Both paths come from the team's
+  planner, because `aorrtc` only knows path length: one run uses the terrain cost (length on the surface), the other
+  the flat distance seen from above.
+- Piano: one run of `aorrtc` on the saved `slalom` map from `data/piano/`. The two trees grow in (x, y, theta) while
+  the rectangle moves through the map.
 
 Run `python task_videos.py moonwalker` or `python task_videos.py piano`.
 """
@@ -14,26 +15,30 @@ import sys
 from pathlib import Path
 
 import matplotlib
-import matplotlib.colors
 
 if __name__ == "__main__":
     matplotlib.use("Agg")  # draw without a window
 
 import matplotlib.pyplot as plt
 import numpy as np
-from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 from PIL import Image, ImageDraw
 
-import path_video as V  # first: it adds the folder of aorrtc.py and helpers.py to the search path
+import path_video as V
 
-import aorrtc as A
-import helpers as H
 from planbench.core.planner import Budget
-from planbench.envs import make_moonwalker_task, make_se2_task
+from planbench.envs import (
+    load_moonwalker_map,
+    load_se2_map,
+    make_moonwalker_task_from_map,
+    make_se2_task_from_map,
+)
 from planbench.planners import AORRTC
+from planbench.viz.aorrtc_ablation import aorrtc as A
+from planbench.viz.aorrtc_ablation import helpers as H
 
 mujoco = V.mujoco
-HERE = Path(__file__).parent
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[4]
 DARK, SOFT = (30, 33, 40), (95, 100, 110)
 
 
@@ -53,10 +58,11 @@ class HillScene(V.Scene):
 
     def build(self, spec, world):
         space, self.floor = self.task.space, -0.1
-        (x0, y0), (x1, y1) = space.low, space.high
+        (x0, y0), (x1, y1) = space.low[:2], space.high[:2]
         xx, yy = np.meshgrid(np.linspace(x0, x1, 801), np.linspace(y0, y1, 601))
         z = space.height(xx, yy)
         spec.add_hfield(name="hill", nrow=601, ncol=801, size=[(x1 - x0) / 2, (y1 - y0) / 2, z.max(), 0.1], userdata=(z / z.max()).ravel())
+        self.lookat = (float((x0 + x1) / 2), float((y0 + y1) / 2), 0.7)
 
         # Contour lines every 0.25 m, painted on the surface. The map is symmetric, so its orientation does not matter.
         xx, yy = np.meshgrid(np.linspace(x0, x1, 2400), np.linspace(y0, y1, 1800))
@@ -76,6 +82,8 @@ class HillScene(V.Scene):
             world.add_body(name=name, mocap=True).add_geom(type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[self.ball, 0, 0], rgba=[*colour, 1])
         for q, colour in ((self.task.start, (0.1, 0.1, 0.12)), (self.task.goal, V.GREEN)):
             world.add_geom(type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[0.2, 0.012, 0], pos=[*q, 0.012], rgba=[*colour, 1])
+        for cx, cy, radius in space.obstacles:
+            world.add_geom(type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[radius, 0.2, 0], pos=[cx, cy, 0.2], rgba=[0.45, 0.48, 0.52, 1])
 
     def above(self, q, gap):
         """Point at distance `gap` from the surface above the map position q, shape (3,)."""
@@ -108,7 +116,9 @@ def moonwalker(output="moonwalker.mp4", seed=5, work=10000, speed=1.7, fps=30):
         speed (float): Speed of both walkers on the surface, in metres per second.
         fps (int): Pictures per second.
     """
-    terrain, flat = make_moonwalker_task(), make_moonwalker_task(objective="path_length")
+    config = load_moonwalker_map(REPO / "data" / "moonwalker" / "mountain" / "map.json")
+    terrain = make_moonwalker_task_from_map(config, objective="terrain")
+    flat = make_moonwalker_task_from_map(config, objective="path_length")
     events = AORRTC(terrain, seed=seed, range=0.5, simplify=True).solve(Budget(max_work=work)).events
     # The flat run finds the straight line at once. No state can improve it, so its sampler stops using work: it needs a time limit.
     straight = AORRTC(flat, seed=seed, range=0.5, simplify=True).solve(Budget(max_work=work, max_time=1)).best_path
@@ -130,7 +140,7 @@ def moonwalker(output="moonwalker.mp4", seed=5, work=10000, speed=1.7, fps=30):
         image = scene.draw(terrain.start if blue is None else blue, camera, trails=trails)
         panel = Image.new("RGB", (image.width + V.PANEL, image.height), (255, 255, 255))
         panel.paste(image, (V.PANEL, 0))
-        lines = [(30, 36, 30, DARK, "Moonwalker"), (30, 78, 22, DARK, "Walk to the other side"), (30, 108, 22, DARK, "of a 3 m high hill")]
+        lines = [(30, 36, 30, DARK, "Moonwalker"), (30, 78, 22, DARK, "Walk to the other side"), (30, 108, 22, DARK, "of the mountain map")]
         lines += [(30, 190 + 28 * i, 20, SOFT, part) for i, part in enumerate(head.split("\n"))]
         for i, (colour, name, value) in enumerate(rows):
             y = 320 + 130 * i
@@ -138,7 +148,7 @@ def moonwalker(output="moonwalker.mp4", seed=5, work=10000, speed=1.7, fps=30):
             lines += [(54, y, 22, DARK, name), (54, y + 38, 30, DARK, value)]
         return V.text(panel, lines)
 
-    front, side, top = np.array([64.0, -30, 8.4, 45]), np.array([112.0, -28, 8.2, 45]), np.array([90.0, -89.9, 7.4, 5])
+    front, side, top = np.array([64.0, -30, 13.5, 45]), np.array([112.0, -28, 13.0, 45]), np.array([90.0, -89.9, 12.0, 5])
 
     def blend(a, b, t):
         return a + t * t * (3 - 2 * t) * (b - a)
@@ -222,79 +232,44 @@ def record(task, seed, work):
     return history, searches
 
 
-def obstacle_in_pose_space(space, rect, angles, directions):
-    """Border of the block in (x, y, theta): the centre positions at which the moving rectangle just touches it.
-
-    Args:
-        space (SE2PianoSpace): Gives the shape of the moving rectangle.
-        rect (Polygon): The block, at the lower right of the map.
-        angles (np.ndarray): Angles of the moving rectangle.
-        directions (np.ndarray): Directions in which to look for the border, seen from the lower right corner of the map.
-
-    Returns:
-        np.ndarray: Border points (x, y), shape (len(angles), len(directions), 2).
-    """
-    from shapely.geometry import LineString, MultiPoint
-
-    corners, origin = np.asarray(rect.exterior.coords)[:-1], np.array([4.0, -4.0])
-    out = np.zeros((len(angles), len(directions), 2))
-    for i, angle in enumerate(angles):
-        body = np.asarray(space.polygon(np.array([0.0, 0.0, angle])).exterior.coords)[:-1]
-        blocked = MultiPoint((corners[:, None] - body[None]).reshape(-1, 2)).convex_hull
-        for j, d in enumerate(directions):
-            ray = LineString([origin, origin + 20 * np.array([np.cos(d), np.sin(d)])])
-            out[i, j] = np.asarray(ray.intersection(blocked).coords)[-1]
-    return np.clip(out, -4, 4)
-
-
-def piano(output="piano.mp4", seed=0, work=20000, corridor=1.2, fps=30):
-    """Video of the piano task: the trees in (x, y, theta) on the right, the rectangle in the corridor on the left.
+def piano(output="piano.mp4", seed=0, work=20000, fps=30):
+    """Video of the piano task: the trees in (x, y, theta) on the right, the rectangle on the slalom map on the left.
 
     Args:
         output (str): Name of the .mp4 file.
         seed (int): Seed of the run.
         work (int): Budget of the run. It is work and not time, so the paths are always the same.
-        corridor (float): Width of the corridor in metres. The rectangle is 1.2 m long.
         fps (int): Pictures per second.
     """
-    task = make_se2_task(name="piano-narrow", obstacles=((-4 + corridor, -4, 4, 4 - corridor),),
-                         start=(-4 + corridor / 2, -3, np.pi / 2), goal=(3, 4 - corridor / 2, 0))
+    task = make_se2_task_from_map(load_se2_map(REPO / "data" / "piano" / "slalom"))
     space = task.space
     history, searches = record(task, seed, work)
     print(f"searches {len(searches)}, vertices {[len(s) for s in searches]}, costs {[round(h.cost, 2) for h in history]}")
 
     # Part of the angle axis that the trees use; the rest of the circle stays empty.
     used = np.array([x[2] for events in searches for _, x, _ in events])
-    low, high = np.radians(-60), np.radians(150)
-    assert low < used.min() and used.max() < high, np.degrees([used.min(), used.max()])
+    low, high = max(-np.pi, used.min() - 0.15), min(np.pi, used.max() + 0.15)
+    (x0, y0), (x1, y1) = space.low[:2], space.high[:2]
+    xticks, yticks = range(int(x0), int(x1) + 1, 2), range(int(y0), int(y1) + 1, 2)
 
     fig = plt.figure(figsize=(12.8, 7.2), dpi=100, facecolor="white")
     left, right = fig.add_axes([0.055, 0.075, 0.42, 0.75]), fig.add_axes([0.47, -0.015, 0.53, 0.89], projection="3d", computed_zorder=False)
     right.patch.set_visible(False)  # it would cover the right edge of the other panel
     space.draw_background(left)
-    left.set(xlabel="x [m]", ylabel="y [m]", xticks=range(-4, 5, 2), yticks=range(-4, 5, 2))
-    right.set(xlim=(-4, 4), ylim=(-4, 4), zlim=(low, high), xlabel="x [m]", ylabel="y [m]", zlabel="angle θ")
-    right.set_zticks(np.radians([-45, 0, 45, 90, 135]), ["−45°", "0°", "45°", "90°", "135°"])
-    right.set(xticks=range(-4, 5, 2), yticks=range(-4, 5, 2))
+    left.set(xlabel="x [m]", ylabel="y [m]", xticks=xticks, yticks=yticks)
+    right.set(xlim=(x0, x1), ylim=(y0, y1), zlim=(low, high), xlabel="x [m]", ylabel="y [m]", zlabel="angle θ")
+    zticks = np.linspace(low, high, 5)
+    right.set_zticks(zticks, [f"{np.degrees(z):.0f}°" for z in zticks])
+    right.set(xticks=xticks, yticks=yticks)
     right.set_box_aspect((1, 1, 0.95), zoom=0.95)
-
-    # The block as the planner sees it: larger than the real one, by an amount that depends on the angle.
-    angles, directions = np.linspace(low, high, 85), np.radians(np.r_[np.linspace(90.01, 128, 30), np.linspace(128.2, 142, 80), np.linspace(143, 179.99, 30)])
-    border = obstacle_in_pose_space(space, space.obstacles[0], angles, directions)
-    light = matplotlib.colors.LightSource(azdeg=-72, altdeg=25)  # from the left of the camera, so that both sides get light
-    right.plot_surface(border[..., 0], border[..., 1], np.repeat(angles[:, None], len(directions), 1), color="0.86", lightsource=light,
-                       rstride=1, cstride=1, linewidth=0, antialiased=False, zorder=1)
-    top = np.vstack([border[-1], [4, -4]])
-    right.add_collection3d(Poly3DCollection([np.column_stack([top, np.full(len(top), high)])], facecolor="0.93", edgecolor="0.55", lw=0.6, zorder=2))
 
     for q, colour, name in ((task.start, H.START, "start"), (task.goal, H.GOAL, "goal")):
         space.draw_state(left, q, color=colour, alpha=0.35)
         right.plot(*[[v] for v in q], "o", color=colour, ms=8, zorder=8)
     fig.text(0.055, 0.945, "Piano", fontsize=21, color="#1e2128", va="center")
     head = fig.text(0.135, 0.945, "", fontsize=14, color="#5f646e", va="center")
-    fig.text(0.055, 0.875, "What we see: the rectangle in the corridor", fontsize=12, color="#1e2128")
+    fig.text(0.055, 0.875, "What we see: the rectangle on the slalom map", fontsize=12, color="#1e2128")
     fig.text(0.545, 0.875, "What the planner sees: one point per pose (x, y, θ)", fontsize=12, color="#1e2128")
-    fig.text(0.545, 0.843, "grey: poses that would hit the dark block (outer walls not drawn)", fontsize=10, color="#5f646e")
     cost = fig.text(0.97, 0.945, "", fontsize=16, color="#1e2128", va="center", ha="right")
 
     artists = []  # everything that changes

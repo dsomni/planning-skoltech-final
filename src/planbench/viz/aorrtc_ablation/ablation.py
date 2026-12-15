@@ -1,4 +1,4 @@
-"""Given code for Notebook 2: where the time goes, a picture of direct sampling, and the tables and figure of the experiment.
+"""Given code for Notebook 05: where the time goes, a picture of direct sampling, and the tables and figure of the experiment.
 
 Kept apart from helpers.py, because a change in helpers.py makes `run_experiment` run everything again.
 """
@@ -6,7 +6,6 @@ Kept apart from helpers.py, because a change in helpers.py makes `run_experiment
 import hashlib
 import time
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import replace
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -15,12 +14,20 @@ import pandas as pd
 from matplotlib.ticker import FormatStrFormatter, LogLocator, NullLocator
 from scipy.stats import beta, binom
 
-import aorrtc as A
-import helpers as H
+from planbench.planners import AORRTC
+from planbench.planners.aorttc import AORRTCParams, sample_unit_ball
+
+import planbench.planners.aorttc as planner_module
+import planbench.planners.common  # included in the experiment cache key
+
+from . import helpers as H
 
 
-def time_shares(names=("maze", "box/1"), seeds=range(5), max_time=5):
-    """Share of the running time spent in each part of `aorrtc`, as "min to max" over the seeds."""
+def time_shares(names=("box/1",), seeds=range(5), max_time=5):
+    """Share of the running time spent in each part of the shared AORRTC, as "min to max" over the seeds."""
+    from planbench.core.planner import Budget as PlannerBudget
+    from planbench.core.tree import Tree as TeamTree
+
     rows = {}
     for name in names:
         task, runs = H.problem(name), []
@@ -41,31 +48,31 @@ def time_shares(names=("maze", "box/1"), seeds=range(5), max_time=5):
                             inner[-1] += dt
                 return g
 
-            original = {k: getattr(A, k) for k in ("nearest", "sample_informed")}
+            original_sample = planner_module.AORRTC._sample
+            original_nearest = TeamTree.nearest_augmented
             try:
-                for k, f in original.items():
-                    setattr(A, k, timed(f, k))
+                planner_module.AORRTC._sample = timed(original_sample, "sample_informed")
+                TeamTree.nearest_augmented = timed(original_nearest, "nearest")
                 task.space.is_motion_valid = timed(task.space.is_motion_valid, "collision checks")
-                rng, budget = np.random.default_rng(seed), H.Budget(max_time=max_time)
-                A.aorrtc(task.space, task.start, task.goal, rng, budget, A.Options(), H.make_simplify(task, rng))
-                total = budget.elapsed()
+                solve_t0 = time.perf_counter()
+                AORRTC(task, seed=seed).solve(PlannerBudget(max_time=max_time))
+                total = time.perf_counter() - solve_t0
             finally:
-                for k, f in original.items():
-                    setattr(A, k, f)
+                planner_module.AORRTC._sample = original_sample
+                TeamTree.nearest_augmented = original_nearest
                 del task.space.is_motion_valid
-            runs.append({**{k: 100 * v / total for k, v in spent.items()}, "samples": calls["sample_informed"]})
+            runs.append({**{k: 100 * v / total for k, v in spent.items()}, "samples": calls.get("sample_informed", 0)})
         runs = pd.DataFrame(runs)
         rows[name] = {k: f"{runs[k].min():.1f} to {runs[k].max():.1f} %" for k in ("sample_informed", "collision checks", "nearest")}
         rows[name]["useful samples drawn"] = f"{runs.samples.min():,} to {runs.samples.max():,}"
     return pd.DataFrame(rows)
-
 
 def show_direct_sampling(n=700, c_max=10.0):
     """The four steps of direct sampling in 2-D, with the start at (1, 1) and the goal 8 away from it."""
     rng, start = np.random.default_rng(0), np.array([1.0, 1.0])
     goal = start + 8 * np.array([0.8, 0.6])
     u, axes_len = (goal - start) / 8, np.array([c_max / 2, np.sqrt(c_max**2 - 64) / 2])
-    ball = np.array([A.sample_unit_ball(2, rng) for _ in range(n)])
+    ball = np.array([sample_unit_ball(2, rng) for _ in range(n)])
     turn = np.column_stack([u, [-u[1], u[0]]])
     stretched = ball * axes_len
     steps = [(ball, "1. Uniform in the unit ball", np.eye(2), np.zeros(2)), (stretched, "2. Stretch by the semi-axes", np.diag(axes_len), np.zeros(2)),
@@ -197,27 +204,25 @@ def show_convergence(frame, max_time, variants=("full", "rejection sampling", "n
 
 def _official_run(job):
     """One run with the cheaper-parent search placed as in the OMPL and VAMP code."""
-    connect, rrt_connect = A.connect, A.rrt_connect
-    try:
-        A.connect = lambda space, tree, x, c, rng, budget, opts: connect(space, tree, x, c, rng, budget, replace(opts, resample=False))
-        A.rrt_connect = lambda space, start, goal, c_max, rng, budget, opts: rrt_connect(
-            space, start, goal, c_max, rng, budget, replace(opts, resample=c_max < np.inf))
-        return H._one_run(("official placement", A.Options(sampler="direct"), *job))
-    finally:
-        A.connect, A.rrt_connect = connect, rrt_connect
+    params = AORRTCParams(sampler="direct", resample=True, resample_in_connect=False)
+    return H._one_run(("official placement", params, *job))
 
 
 def add_official_placement(frame, max_time, workers=8):
     """`frame` plus one more variant: cheaper parents only after the first path, and not in `connect`. Saved in cache/."""
     jobs = [(p, int(s), None, max_time) for p, s in frame[["problem", "seed"]].drop_duplicates().itertuples(index=False)]
-    code = b"".join((H.HERE / name).read_bytes() for name in ("aorrtc.py", "helpers.py"))
+    import planbench.envs.mbm.primitives as prim
+
+    code = b"".join(
+        Path(p).read_bytes()
+        for p in (Path(planner_module.__file__), Path(planbench.planners.common.__file__), Path(H.__file__), prim.__file__)
+    )
     file = H.CACHE / ("official_" + hashlib.sha1(repr(jobs).encode() + code).hexdigest()[:12] + ".pkl")
     if not file.exists():
         with ProcessPoolExecutor(workers) as pool:
             order = np.random.default_rng(0).permutation(len(jobs))
             pd.DataFrame(pool.map(_official_run, [jobs[i] for i in order])).to_pickle(file)
     return pd.concat([frame, pd.read_pickle(file)], ignore_index=True)
-
 
 def show_summary(frame, max_time, variants, save=None):
     """Two panels over all runs: how many have a path, and how far the median run is from the best cost known for its problem."""

@@ -54,6 +54,11 @@
   Panda comparison runs the four AORRTC variants at a 12 s budget, with both
   RRT-Connect references removed; the `AORRTC-i` single event is still shown as
   a star at the budget line when OMPL overruns the wall-clock limit.
+- Merged the other member's AORRTC study into the shared layout: notebooks
+  `04`–`06`, frozen outputs under `results/frozen/`, support code under
+  `src/planbench/viz/aorrtc_ablation/`, and `sampler`/`resample` switches on the
+  shared AORRTC with defaults that reproduce the existing planner. The cost
+  experiments and their artifacts are unchanged.
 
 ## Next (Phase 4)
 

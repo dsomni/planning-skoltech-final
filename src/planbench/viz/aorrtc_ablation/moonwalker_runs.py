@@ -1,15 +1,13 @@
-"""Runner, tables and figures of Notebook 3: AORRTC on the moonwalker maps.
+"""Runner, tables and figures of Notebook 06: AORRTC on the moonwalker maps.
 
 Every run goes through the team's `RunStore`, which also checks the final path independently of the planner.
 """
 
 from __future__ import annotations
 
-import hashlib
 import os
 import time
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import replace
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -18,44 +16,30 @@ import pandas as pd
 from matplotlib.patches import Circle
 from matplotlib.ticker import FormatStrFormatter, MaxNLocator
 
-import aorrtc as A
-from ablation import median_interval
-from planbench.core.path import densify_path, path_length, simplify_path
-from planbench.core.planner import Budget, Planner, SolutionEvent
+from planbench.core.path import densify_path, path_length
+from planbench.core.planner import Budget
 from planbench.envs import load_moonwalker_map, make_moonwalker_task_from_map
 from planbench.eval import RunStore
-from planbench.planners import AORRTCI, AORRTCR, AORRTCRS, AORRTCStar, RRTConnect, RRTConnectI
+from planbench.planners import (
+    AORRTC,
+    AORRTCI,
+    AORRTCR,
+    AORRTCRS,
+    AORRTCStar,
+    RRTConnect,
+    RRTConnectI,
+)
+
+from .ablation import median_interval
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[2]
+REPO = HERE.parents[3]
 FROZEN = REPO / "results" / "frozen" / "moonwalker_comparison"
 MAPS = ("mountain", "serpentine", "labyrinth")
 
 
-class FromScratch(Planner):
-    """The planner of Notebooks 1 and 2 (`aorrtc.py`) behind the team's planner interface."""
-
-    name = "aorrtc-from-scratch"
-
-    def __init__(self, task, seed=0, *, code=None, **options):
-        # `code` only marks the stored run with the version of aorrtc.py, so that an edit starts new runs.
-        super().__init__(task, seed=seed, code=code, **options)
-        self.options = A.Options(**options)
-
-    def _solve(self):
-        space, objective = self.task.space, self.task.objective
-        opts = replace(self.options, cost=objective.edge_cost)
-
-        def simplify(path):
-            return simplify_path(space, objective, path, self.rng, max_iters=150, budget=self.tracker)
-
-        solutions = A.aorrtc(space, self.task.start, self.task.goal, self.rng, self.tracker, opts, simplify)
-        self.events = [SolutionEvent(s.time, s.work, float(s.cost), np.asarray(s.path)) for s in solutions]
-        return "timeout"
-
-
 # Label: (class, parameters, colour, line style). Dashed: the search itself only sees the flat distance.
-OURS = "Notebook 2 configuration"
+OURS = "Notebook 05 configuration"
 TEAM = {
     "AORRTC*": (AORRTCStar, {"range": 0.5}, "tab:orange", "-"),
     "AORRTC-rs": (AORRTCRS, {"range": 0.5}, "tab:green", "-"),
@@ -65,10 +49,10 @@ TEAM = {
     "RRT-Connect-i": (RRTConnectI, {"range": 0.5}, "0.6", "--"),
 }
 FROM_SCRATCH = {
-    OURS: (FromScratch, {"sampler": "direct", "resample": False}, "tab:blue", "-"),
-    "with cheaper parent": (FromScratch, {"sampler": "direct", "resample": True}, "tab:cyan", "-"),
-    "rejection sampling": (FromScratch, {"sampler": "rejection", "resample": False}, "tab:pink", "-"),
-    "rejection, cheaper parent": (FromScratch, {"sampler": "rejection", "resample": True}, "tab:brown", "-"),
+    OURS: (AORRTC, {"sampler": "direct", "resample": False}, "tab:blue", "-"),
+    "with cheaper parent": (AORRTC, {"sampler": "direct", "resample": True}, "tab:cyan", "-"),
+    "rejection sampling": (AORRTC, {"sampler": "rejection", "resample": False}, "tab:pink", "-"),
+    "rejection, cheaper parent": (AORRTC, {"sampler": "rejection", "resample": True}, "tab:brown", "-"),
 }
 PLANNERS = TEAM | FROM_SCRATCH
 OMPL = ("AORRTC-i", "RRT-Connect-i")
@@ -90,25 +74,22 @@ def _quiet():
 
 
 def _run(job):
-    name, label, seed, max_time, code = job
+    name, label, seed, max_time = job
     cls, params = PLANNERS[label][:2]
-    if cls is FromScratch:
-        params = params | {"code": code}
     record = RunStore(REPO / "results").run(cls, load(name)[1], seed, Budget(max_time=max_time), **params)
     return record["run_id"]
 
 
 def run_all(labels, seeds, max_time, maps=MAPS, workers=8):
     """One row per run. Finished runs are read from results/runs/ (not in git)."""
-    code = hashlib.sha1((HERE / "aorrtc.py").read_bytes()).hexdigest()[:12]
-    jobs = [(name, label, int(s), float(max_time), code) for name in maps for label in labels for s in seeds]
+    jobs = [(name, label, int(s), float(max_time)) for name in maps for label in labels for s in seeds]
     t0, order = time.perf_counter(), np.random.default_rng(0).permutation(len(jobs))
     with ProcessPoolExecutor(workers, initializer=_quiet) as pool:
         ids = dict(zip(order, pool.map(_run, [jobs[i] for i in order])))
     store, rows = RunStore(REPO / "results"), []
     tasks = {name: load(name)[1] for name in maps}
     problems = {}
-    for i, (name, label, seed, *_) in enumerate(jobs):
+    for i, (name, label, seed, _) in enumerate(jobs):
         record, events = store.record(ids[i]), store.events(ids[i])
         ok = bool(record["solved"] and record["valid_path"])  # an invalid path counts as no path
         if not ok:

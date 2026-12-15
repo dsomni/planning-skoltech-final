@@ -1,13 +1,9 @@
 # Experiments
 
-| Folder | Content |
-|---|---|
-| [`aorrtc_ablation/`](aorrtc_ablation/README.md) | AORRTC from scratch, the ablation study on the Panda and the comparison on the moonwalker maps, in three notebooks |
-
 The current milestone defines its experiments directly in the cost notebooks
 (see [`../notebooks/README.md`](../notebooks/README.md)) because they need
-custom per-task tables and plots. The rest of this directory is
-reserved for Phase 4, where the sweeps become declarative.
+custom per-task tables and plots. This directory is reserved for Phase 4, where
+the sweeps become declarative.
 
 ## Planned config shape (Phase 4)
 
