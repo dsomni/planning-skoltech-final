@@ -76,14 +76,14 @@ class HillScene(V.Scene):
         texture.data = colour.astype(np.uint8).tobytes()
         material = spec.add_material(name="map", specular=0.05)
         material.textures[mujoco.mjtTextureRole.mjTEXROLE_RGB] = "map"
-        world.add_geom(type=mujoco.mjtGeom.mjGEOM_HFIELD, hfieldname="hill", material="map")
+        world.add_geom(type=mujoco.mjtGeom.mjGEOM_HFIELD, hfieldname="hill", pos=[*self.lookat[:2], 0], material="map")
 
         for name, colour in (("robot", V.BLUE), ("flat", V.ORANGE)):
             world.add_body(name=name, mocap=True).add_geom(type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[self.ball, 0, 0], rgba=[*colour, 1])
         for q, colour in ((self.task.start, (0.1, 0.1, 0.12)), (self.task.goal, V.GREEN)):
             world.add_geom(type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[0.2, 0.012, 0], pos=[*q, 0.012], rgba=[*colour, 1])
         for cx, cy, radius in space.obstacles:
-            world.add_geom(type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[radius, 0.2, 0], pos=[cx, cy, 0.2], rgba=[0.45, 0.48, 0.52, 1])
+            world.add_geom(type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[radius, 0.2, 0], pos=[cx, cy, float(space.height(cx, cy)) + 0.15], rgba=[0.45, 0.48, 0.52, 1])
 
     def above(self, q, gap):
         """Point at distance `gap` from the surface above the map position q, shape (3,)."""
@@ -106,12 +106,12 @@ def walk(space, path, step):
     return np.column_stack([np.interp(at, done, fine[:, k]) for k in range(2)]), at
 
 
-def moonwalker(output="moonwalker.mp4", seed=5, work=10000, speed=1.7, fps=30):
+def moonwalker(output="moonwalker.mp4", seed=180, work=10000, speed=1.7, fps=30):
     """Video of the moonwalker task: how AORRTC moves the path off the hill, then a race against the flat path.
 
     Args:
         output (str): Name of the .mp4 file.
-        seed (int): Seed of both planner runs. With seed 5 every path stays on the side that faces the camera.
+        seed (int): Seed of both planner runs. With seed 180 every path stays on the side that faces the camera.
         work (int): Budget of both runs. It is work and not time, so the paths are always the same.
         speed (float): Speed of both walkers on the surface, in metres per second.
         fps (int): Pictures per second.
@@ -148,7 +148,8 @@ def moonwalker(output="moonwalker.mp4", seed=5, work=10000, speed=1.7, fps=30):
             lines += [(54, y, 22, DARK, name), (54, y + 38, 30, DARK, value)]
         return V.text(panel, lines)
 
-    front, side, top = np.array([64.0, -30, 13.5, 45]), np.array([112.0, -28, 13.0, 45]), np.array([90.0, -89.9, 12.0, 5])
+    # Start and goal are on the diagonal of the map. An azimuth of 135 degrees shows this diagonal from left to right.
+    front, side, top = np.array([109.0, -30, 13.5, 45]), np.array([157.0, -28, 13.0, 45]), np.array([135.0, -89.9, 12.0, 5])
 
     def blend(a, b, t):
         return a + t * t * (3 - 2 * t) * (b - a)
