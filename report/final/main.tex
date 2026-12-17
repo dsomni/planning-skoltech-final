@@ -12,6 +12,19 @@
 \usepackage{xcolor}
 \usepackage{microtype}
 \usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+\crefname{figure}{Fig.}{Figs.}
+\Crefname{figure}{Fig.}{Figs.}
+\crefname{table}{Table}{Tables}
+\Crefname{table}{Table}{Tables}
+\crefname{section}{Section}{Sections}
+\Crefname{section}{Section}{Sections}
+\crefname{subsection}{Section}{Sections}
+\Crefname{subsection}{Section}{Sections}
+\crefname{algorithm}{Algorithm}{Algorithms}
+\Crefname{algorithm}{Algorithm}{Algorithms}
+\crefname{appendix}{Appendix}{Appendices}
+\Crefname{appendix}{Appendix}{Appendices}
 
 \graphicspath{{figures/}}
 \newcommand{\astar}{AORRTC\textsuperscript{*}}
@@ -25,16 +38,16 @@
 \title{Reproducing and Extending AORRTC:\\Costs, Ingredients, Bounds, and Path Seeding}
 
 \author{\IEEEauthorblockN{Dmitry Beresnev, Wasupol Hengsritawat, Duvan Mendoza, Kirill Borodin, Hubairik Saeed}
-\IEEEauthorblockA{Skolkovo Institute of Science and Technology (Skoltech), Moscow, Russia}}
+  \IEEEauthorblockA{Skolkovo Institute of Science and Technology (Skoltech), Moscow, Russia}}
 
 \maketitle
 
 \begin{abstract}
-AORRTC turns RRT-Connect into an almost-surely asymptotically optimal planner by searching in a space that combines configuration and cost. We reimplement it in Python and study questions that the original work leaves open. First, its pseudocode stores a lower bound of the edge cost, which is harmless for path length but makes the cost bound wrong for other objectives. We store the exact cost and keep the lower bound only as a filter. On three terrain maps, the repaired planner ends within 1.1\% of the best known cost, while the OMPL version of AORRTC, which minimizes the path length, stays 6\% to 20\% above it. On a task in $SE(2)$, the literal version costs 17\% more than the repaired one. Second, we show that the printed \textsc{Connect} function can repeat one step until the time is over, and we add a stop. Third, we change one ingredient at a time on 15 problems for a 7-DoF arm (1050 runs). Direct informed sampling and shortcutting matter, the weight of the cost axis does not, and the search for cheaper parents does not pay off. Fourth, we relax the cost bound to admit paths that shortcutting could improve. This gives no reliable gain, and frequent restarts are clearly harmful. Fifth, we start each search from the best path instead of from empty trees. This lowers the median cost by up to 14\% in $SE(2)$, but gives no reliable gain on the arm.
+  AORRTC turns RRT-Connect into an almost-surely asymptotically optimal planner by searching in a space that combines configuration and cost. We reimplement it in Python and study questions that the original work leaves open. First, its pseudocode stores a lower bound of the edge cost, which is harmless for path length but makes the cost bound wrong for other objectives. We store the exact cost and keep the lower bound only as a filter. On three terrain maps, the repaired planner ends within 1.1\% of the best known cost, while the OMPL version of AORRTC, which minimizes the path length, stays 6\% to 20\% above it. On a task in $SE(2)$, the literal version costs 17\% more than the repaired one. Second, we show that the printed \textsc{Connect} function can repeat one step until the time is over, and we add a stop. Third, we change one ingredient at a time on 15 problems for a 7-DoF arm (1050 runs). Direct informed sampling and shortcutting matter, the weight of the cost axis does not, and the search for cheaper parents does not pay off. Fourth, we relax the cost bound to admit paths that shortcutting could improve. This gives no reliable gain, and frequent restarts are clearly harmful. Fifth, we start each search from the best path instead of from empty trees. This lowers the median cost by up to 14\% in $SE(2)$, but gives no reliable gain on the arm.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Motion planning, sampling-based planning, asymptotic optimality, RRT-Connect, informed sampling.
+  Motion planning, sampling-based planning, asymptotic optimality, RRT-Connect, informed sampling.
 \end{IEEEkeywords}
 
 \section{Introduction}
@@ -45,11 +58,11 @@ The published evaluation uses one objective, the path length in joint space. Man
 
 We study these points with an independent implementation. Our contributions are:
 \begin{itemize}
-\item \textbf{Cost accounting.} We show that Algorithm~1 of~\cite{wilson2025aorrtc}, read literally, stores a lower bound of the edge cost. We give a one-line repair, explain why it is safe, and test it on three objectives, including a non-Euclidean configuration space (Sections~\ref{sec:gap} and~\ref{sec:res-objectives}).
-\item \textbf{Termination of \textsc{Connect}.} We show that \textsc{Connect} can repeat one step until the time is over, and we add a stop for this case (Section~\ref{sec:loop}).
-\item \textbf{Ablation.} We measure what each of four ingredients contributes on a 7-DoF arm: informed sampling, the weight of the cost axis, the search for cheaper parents, and shortcutting (Section~\ref{sec:res-ablation}).
-\item \textbf{Bound relaxation.} We test whether a looser cost bound helps, with a control that separates the looser bound from the restarts it needs. The result is negative (Section~\ref{sec:res-bound}).
-\item \textbf{Path seeding.} We keep the best path in the trees of the next search and compare six ways to do this on 13 tasks (Section~\ref{sec:res-seeding}).
+  \item \textbf{Cost accounting.} We show that Algorithm~1 of~\cite{wilson2025aorrtc}, read literally, stores a lower bound of the edge cost. We give a one-line repair, explain why it is safe, and test it on three objectives, including a non-Euclidean configuration space (\cref{sec:gap} and \cref{sec:res-objectives}).
+  \item \textbf{Termination of \textsc{Connect}.} We show that \textsc{Connect} can repeat one step until the time is over, and we add a stop for this case (\cref{sec:loop}).
+  \item \textbf{Ablation.} We measure what each of four ingredients contributes on a 7-DoF arm: informed sampling, the weight of the cost axis, the search for cheaper parents, and shortcutting (\cref{sec:res-ablation}).
+  \item \textbf{Bound relaxation.} We test whether a looser cost bound helps, with a control that separates the looser bound from the restarts it needs. The result is negative (\cref{sec:res-bound}).
+  \item \textbf{Path seeding.} We keep the best path in the trees of the next search and compare six ways to do this on 13 tasks (\cref{sec:res-seeding}).
 \end{itemize}
 
 \section{Related Work}
@@ -66,32 +79,32 @@ We study these points with an independent implementation. Our contributions are:
 
 Let $c(a,b)$ be the cost of the straight motion from $a$ to $b$, and let $\chat(a,b)\le c(a,b)$ be a lower bound that is cheap to compute. The cost of a path is the sum over its edges. AORRTC first runs RRT-Connect without a bound and shortens the path by shortcutting. It then sets $\cmax$ to the cost of this path and repeats a bounded search:
 \begin{enumerate}
-\item It draws a state $x_\text{rand}$ that can lie on a path cheaper than $\cmax$, and a random cost $c_\text{rand}$ that this state may have.
-\item In the active tree, \textsc{Nearest} looks for the vertex that is closest in configuration and cost and can still reach $x_\text{rand}$ for less than $c_\text{rand}$ (Algorithm~\ref{alg:extend}, line~\ref{line:filter}).
-\item \textsc{Extend} adds a new vertex $x_\text{new}$. It repeats the parent search with random smaller costs, so the vertex may get a cheaper parent.
-\item \textsc{Connect} grows the other tree towards $x_\text{new}$ with the cost that is left, $\cmax-g(x_\text{new})$.
+  \item It draws a state $x_\text{rand}$ that can lie on a path cheaper than $\cmax$, and a random cost $c_\text{rand}$ that this state may have.
+  \item In the active tree, \textsc{Nearest} looks for the vertex that is closest in configuration and cost and can still reach $x_\text{rand}$ for less than $c_\text{rand}$ (\cref{alg:extend}, line~\ref{line:filter}).
+  \item \textsc{Extend} adds a new vertex $x_\text{new}$. It repeats the parent search with random smaller costs, so the vertex may get a cheaper parent.
+  \item \textsc{Connect} grows the other tree towards $x_\text{new}$ with the cost that is left, $\cmax-g(x_\text{new})$.
 \end{enumerate}
 Every path found this way is shortened, and its cost becomes the next bound.
 
 \begin{algorithm}[t]
-\caption{\textsc{Extend} and \textsc{Nearest} of AORRTC~\cite{wilson2025aorrtc}. The \changed{red} line is the repair used in \astar.}\label{alg:extend}
-\begin{algorithmic}[1]
-\Function{Extend}{$T, x_\text{near}, x_\text{new}$}
-  \Repeat
-    \State $x_p \gets x_\text{near}$
-    \State published: $c_\text{new} \gets g_T(x_p) + \chat(x_p, x_\text{new})$ \label{line:published}
-    \State \changed{repaired: $c_\text{new} \gets g_T(x_p) + c(x_p, x_\text{new})$} \label{line:repaired}
-    \State $c_\text{rand} \sim \mathcal{U}\big(\hat{g}_T(x_\text{new}),\, c_\text{new}\big)$
-    \State $x_\text{near} \gets \Call{Nearest}{T, x_\text{new}, c_\text{rand}}$
-  \Until{$x_\text{near} = x_p$ \textbf{or} motion is invalid}
-  \State add $x_\text{new}$ with parent $x_p$ and cost $c_\text{new}$
-  \State \Return $c_\text{new}$
-\EndFunction
-\Function{Nearest}{$T, x, b$}
-  \State $N \gets \{v \in T : g_T(v) + \chat(v, x) < b\}$ \label{line:filter}
-  \State \Return $\arg\min_{v\in N}\; w_x\lVert x - v\rVert^2 + w_c\,(b - g_T(v))^2$
-\EndFunction
-\end{algorithmic}
+  \caption{\textsc{Extend} and \textsc{Nearest} of AORRTC~\cite{wilson2025aorrtc}. The \changed{red} line is the repair used in \astar.}\label{alg:extend}
+  \begin{algorithmic}[1]
+    \Function{Extend}{$T, x_\text{near}, x_\text{new}$}
+    \Repeat{}
+    \State{} $x_p \gets x_\text{near}$
+    \State{} published: $c_\text{new} \gets g_T(x_p) + \chat(x_p, x_\text{new})$\label{line:published}
+    \State{} \changed{repaired: $c_\text{new} \gets g_T(x_p) + c(x_p, x_\text{new})$}\label{line:repaired}
+    \State{} $c_\text{rand} \sim \mathcal{U}\big(\hat{g}_T(x_\text{new}),\, c_\text{new}\big)$
+    \State{} $x_\text{near} \gets \Call{Nearest}{T, x_\text{new}, c_\text{rand}}$
+    \Until{$x_\text{near} = x_p$ \textbf{or} motion is invalid}
+    \State{} add $x_\text{new}$ with parent $x_p$ and cost $c_\text{new}$
+    \State{} \Return{} $c_\text{new}$
+    \EndFunction{}
+    \Function{Nearest}{$T, x, b$}
+    \State{} $N \gets \{v \in T : g_T(v) + \chat(v, x) < b\}$\label{line:filter}
+    \State{} \Return{} $\arg\min_{v\in N}\; w_x\lVert x - v\rVert^2 + w_c\,{(b - g_T(v))}^2$
+    \EndFunction{}
+  \end{algorithmic}
 \end{algorithm}
 
 \subsection{The Gap for General Costs}\label{sec:gap}
@@ -112,7 +125,7 @@ A third option is to use $c$ in the filter as well. This is also correct, but th
 
 \textsc{Connect} calls \textsc{Nearest} and \textsc{Extend} until the other tree is reached or a step fails. In Algorithm~1 of~\cite{wilson2025aorrtc}, \textsc{Extend} may also give the new vertex a cheaper parent. This lowers the cost of the new vertex. Because \textsc{Nearest} measures distance in configuration \emph{and} cost, the old vertex can then be the nearest one again. \textsc{Extend} makes the same step from it and adds a copy of the same vertex. Nothing stops this repetition before the time is over, and no path is found in this search.
 
-We observed this in our implementation and therefore end \textsc{Connect} when a step reaches the same configuration twice in a row. The official implementations in OMPL and VAMP~\cite{thomason2024motions} avoid the problem, because they do not search for cheaper parents inside \textsc{Connect}. All planners of our shared code base use this stop, and all results below were computed with it. Section~\ref{sec:res-loop} shows how much it changes.
+We observed this in our implementation and therefore end \textsc{Connect} when a step reaches the same configuration twice in a row. The official implementations in OMPL and VAMP~\cite{thomason2024motions} avoid the problem, because they do not search for cheaper parents inside \textsc{Connect}. All planners of our shared code base use this stop, and all results below were computed with it. \cref{sec:res-loop} shows how much it changes. % chktex 12
 
 \section{Objectives, Variants, and Policies}
 
@@ -120,46 +133,46 @@ We observed this in our implementation and therefore end \textsc{Connect} when a
 
 \textbf{Terrain.} A point robot walks on a surface with height $H(x,y)$. With $d=b-a$, the cost is the length on the surface,
 \begin{equation}
-c(a,b)=\int_0^1\!\sqrt{\lVert d\rVert^2+\big(\nabla H(a+td)^{\!\top} d\big)^2}\,dt .
+  c(a,b)=\int_0^1\!\sqrt{\lVert d\rVert^2+{\big(\nabla H{(a+td)}^{\!\top} d\big)}^2}\,dt .
 \end{equation}
-The lower bound is the flat distance, $\chat(a,b)=\lVert d\rVert$. The maps have one hill (Mountain), four hills (Serpentine), or seven hills (Labyrinth), and 1, 5, or 10 discs as obstacles (Fig.~\ref{fig:paths}a--c).
+The lower bound is the flat distance, $\chat(a,b)=\lVert d\rVert$. The maps have one hill (Mountain), four hills (Serpentine), or seven hills (Labyrinth), and 1, 5, or 10 discs as obstacles (\cref{fig:paths}a--c).
 
-\textbf{Piano in $SE(2)$.} A rectangle of $1.2\times0.6$\,m with half-diagonal $r$ moves between two walls with narrow doors (Slalom, Fig.~\ref{fig:paths}d--e). With the wrapped angle difference $\Delta\theta$, the cost is
+\textbf{Piano in $SE(2)$.} A rectangle of $1.2\times0.6$\,m with half-diagonal $r$ moves between two walls with narrow doors (Slalom, \cref{fig:paths}d--e). With the wrapped angle difference $\Delta\theta$, the cost is
 \begin{equation}
-c_w(a,b)=\sqrt{\Delta x^2+\Delta y^2+(w\,r\,\Delta\theta)^2} .
+  c_w(a,b)=\sqrt{\Delta x^2+\Delta y^2+{(w\,r\,\Delta\theta)}^2} .
 \end{equation}
 The true cost uses $w=6$ and the lower bound uses $w=1$. The angle lives on a circle, so this space is not Euclidean. The doors are narrower than the long side, so the short route needs a rotation. The way around the walls is longer but needs none.
 
 \textbf{End-effector motion.} For the Panda arm, $J_v$ and $J_\omega$ are the linear and angular parts of the Jacobian of the last link. The cost is the length of the tool motion,
 \begin{equation}
-c(a,b)=\int_0^1\!\sqrt{\lVert J_v d\rVert^2+w^2\lVert J_\omega d\rVert^2}\,dt ,
+  c(a,b)=\int_0^1\!\sqrt{\lVert J_v d\rVert^2+w^2\lVert J_\omega d\rVert^2}\,dt ,
 \end{equation}
-with $w=2$\,m/rad and the Jacobian evaluated at $a+td$. The lower bound $\chat$ is the distance between the two tool poses in the same weighted metric, because no curve is shorter than the distance between its ends. The length in joint space is \emph{not} a lower bound for this cost.
+with $w=2$\,m/rad and the Jacobian evaluated at $a+td$. The lower bound $\chat$ is the distance between the two tool poses in the same weighted metric, because no curve is shorter than the distance between its ends. The length in joint space is \emph{not} a lower bound for this cost; \Cref{fig:audit} shows both candidate estimates against the true cost on sampled edges.
 
-The integrals use Gauss--Legendre quadrature with 64 nodes (terrain) and 16 nodes (tool).
+The integrals use Gauss-Legendre quadrature with 64 nodes (terrain) and 16 nodes (tool). \cref{app:objectives} gives the admissibility arguments, the map and scene construction, and the numerical safeguards behind these three objectives.
 
 \subsection{Ablated Ingredients}\label{sec:ingredients}
 
 The reference planner (\emph{full}) uses direct sampling, equal weights, the cheaper-parent search, and shortcutting. Each variant changes one thing:
 \begin{itemize}
-\item \textbf{Rejection sampling} draws from the whole joint box and rejects useless states. Direct sampling draws from the informed ellipsoid~\cite{gammell2014informed}.
-\item \textbf{Cost weight.} We rank by $\sqrt{\lVert x-v\rVert^2+\alpha^2(b-g(v))^2}$, so $w_c=\alpha^2 w_x$, and test $\alpha=0.25$ and $\alpha=4$ against $\alpha=1$.
-\item \textbf{No cheaper parent} skips the loop in \textsc{Extend}. A second variant skips it only inside \textsc{Connect}, as the OMPL and VAMP code does.
-\item \textbf{No shortcutting} uses every path as it is found.
+  \item \textbf{Rejection sampling} draws from the whole joint box and rejects useless states. Direct sampling draws from the informed ellipsoid~\cite{gammell2014informed}.
+  \item \textbf{Cost weight.} We rank by $\sqrt{\lVert x-v\rVert^2+\alpha^2{(b-g(v))}^2}$, so $w_c=\alpha^2 w_x$, and test $\alpha=0.25$ and $\alpha=4$ against $\alpha=1$.
+  \item \textbf{No cheaper parent} skips the loop in \textsc{Extend}. A second variant skips it only inside \textsc{Connect}, as the OMPL and VAMP code does.
+  \item \textbf{No shortcutting} uses every path as it is found.
 \end{itemize}
 Our planner runs the cheaper-parent search only after the first path, like the official code and unlike Algorithm~1.
 
-\textbf{Distance between joints.} A separate prototype tests a second change to \textsc{Nearest}: the squared joint differences get the weights $(1,1,1,1.5,1.5,2,2)$, so the wrist joints count more. The prototype uses PyBullet, checks collisions of the arm with itself, and is simpler than AORRTC. It limits the samples by the bound but has no cost axis.
+\textbf{Distance between joints.} A separate prototype tests a second change to \textsc{Nearest}: the squared joint differences get the weights $(1,1,1,1.5,1.5,2,2)$, so the wrist joints count more. The prototype uses PyBullet, checks collisions of the arm with itself, and is simpler than AORRTC\@. It limits the samples by the bound but has no cost axis.
 
 \subsection{Relaxing the Cost Bound}\label{sec:policies}
 
 A path that is slightly more expensive than the best one, $C$, could become cheaper after shortcutting. A strict bound excludes it. We therefore search with the bound $B=(1+\varepsilon)C$ but still accept a path only if its final, validated cost is below $C$. A loose search may spend long on one attempt, so the relaxed policies restart both trees after 128 extension attempts (one \emph{batch}). The policies are:
 \begin{itemize}
-\item \textbf{Original}: strict bound, no restarts.
-\item \textbf{Strict batches}: strict bound, with restarts.
-\item \textbf{Fixed}: $\varepsilon=5\%$, $10\%$, or $20\%$ in every batch.
-\item \textbf{Pulse}: $\varepsilon=10\%$ for one batch after two batches without improvement.
-\item \textbf{Adaptive}: $\varepsilon=0.2\min(1,s/5)(1-f)$ after $s$ unsuccessful batches, with the fraction $f$ of the time used.
+  \item \textbf{Original}: strict bound, no restarts.
+  \item \textbf{Strict batches}: strict bound, with restarts.
+  \item \textbf{Fixed}: $\varepsilon=5\%$, $10\%$, or $20\%$ in every batch.
+  \item \textbf{Pulse}: $\varepsilon=10\%$ for one batch after two batches without improvement.
+  \item \textbf{Adaptive}: $\varepsilon=0.2\min(1,s/5)(1-f)$ after $s$ unsuccessful batches, with the fraction $f$ of the time used.
 \end{itemize}
 The comparison with \emph{strict batches} isolates the relaxation. The comparison of \emph{strict batches} with \emph{original} isolates the restarts.
 
@@ -167,9 +180,9 @@ The comparison with \emph{strict batches} isolates the relaxation. The compariso
 
 AORRTC keeps only the cost of its best path and discards both trees after each search. The next search must find the same free regions again. We insert points of the best path into the trees before the search starts. The first search and the rest of the algorithm do not change.
 \begin{itemize}
-\item \textbf{Half}: the start tree gets the first half of the path, and the goal tree gets the second half in reverse.
-\item \textbf{Bidirectional}: both trees get the whole path, except for the root of the other tree.
-\item \textbf{Sparse or dense}: a shortened path has few corners and long edges, and the trees can only grow from vertices. \emph{Sparse} inserts only the corners. \emph{Dense} also inserts points on the edges with a spacing of at most $\delta$. We test $\delta=\eta$, $\eta/2$, and $\eta/4$ for the step length~$\eta$.
+  \item \textbf{Half}: the start tree gets the first half of the path, and the goal tree gets the second half in reverse.
+  \item \textbf{Bidirectional}: both trees get the whole path, except for the root of the other tree.
+  \item \textbf{Sparse or dense}: a shortened path has few corners and long edges, and the trees can only grow from vertices. \emph{Sparse} inserts only the corners. \emph{Dense} also inserts points on the edges with a spacing of at most $\delta$. We test $\delta=\eta$, $\eta/2$, and $\eta/4$ for the step length~$\eta$. % chktex 12
 \end{itemize}
 Each point is added to the chain only if its edge is free and $g_T(q)+\hat{h}_T(q)<\cmax$, with the exact cost $g_T$ and a lower bound $\hat{h}_T$ of the cost to the other root. The chain stops at the first point that fails. All inserted vertices are therefore reachable and have correct costs.
 
@@ -179,28 +192,28 @@ Each point is added to the chain only if its edge is free and $g_T(q)+\hat{h}_T(
 
 \textbf{Arm.} We use the 7-DoF Franka Panda and scenes of MotionBenchMaker~\cite{chamzas2022motionbenchmaker}. Spheres approximate the robot, and the scenes consist of boxes, cylinders, and spheres. 699 of the 700 requests have a valid start and goal in our checker, which is also the number reported in~\cite{wilson2025aorrtc}.
 
-\textbf{Runs.} Table~\ref{tab:runs} lists the studies. Within a study, all planners use the same seeds and run on the same machine, several runs at a time. Absolute times must not be compared between studies or with the C++ results of~\cite{wilson2025aorrtc}. Path-seeding runs also stop after 20\,000 units of work, and the $SE(2)$ tasks of this study use three other maps and no extra rotation weight. Every final path is checked again by an independent validator that also recomputes its cost.
+\textbf{Runs.} \Cref{tab:runs} lists the studies. Within a study, all planners use the same seeds and run on the same machine, several runs at a time. Absolute times must not be compared between studies or with the C++ results of~\cite{wilson2025aorrtc}. Path-seeding runs also stop after 20\,000 units of work, and the $SE(2)$ tasks of this study use three other maps and no extra rotation weight. Every final path is checked again by an independent validator that also recomputes its cost.
 
-\textbf{Statistics.} We report medians over seeds. An unsolved run counts as infinite cost. Runs with the same problem and seed are compared in pairs. \emph{Best known} is the cheapest path found by any run of the same study, not a proven optimum.
+\textbf{Statistics.} We report medians over seeds. An unsolved run counts as infinite cost. Runs with the same problem and seed are compared in pairs. \emph{Best known} is the cheapest path found by any run of the same study, not a proven optimum. % chktex 12
 
 \begin{table}[t]
-\caption{Studies in This Paper}\label{tab:runs}
-\centering
-\setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{@{}lllrr@{}}
-\toprule
-Study & Tasks & Compared & Seeds & Budget \\
-\midrule
-Terrain & 3 maps & 10 planners & 20 & 10\,s \\
-$SE(2)$ & Slalom & 5 planners & 20 & 10\,s \\
-End effector & 1 Panda request & 4 planners & 20 & 12\,s \\
-Ablation & 15 Panda requests & 7 variants & 10 & 10\,s \\
-Joint weights & 1 PyBullet scene & 4 planners & 20 & 10\,s \\
-Bound relaxation & 4 maps, 1 Panda & 7 policies & 20 & 10/12\,s$^*$ \\
-Path seeding & 6 maps, 7 Panda & 7 variants & 30 & 30\,s \\
-\bottomrule
-\multicolumn{5}{@{}l}{\footnotesize\rule{0pt}{2.5ex}$^*$ Also 0.1\,s, 1\,s, and 1000 extension attempts.}
-\end{tabular}
+  \caption{Studies in This Paper}\label{tab:runs}
+  \centering
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}lllrr@{}}
+    \toprule
+    Study            & Tasks             & Compared    & Seeds & Budget       \\
+    \midrule
+    Terrain          & 3 maps            & 10 planners & 20    & 10\,s        \\
+    $SE(2)$          & Slalom            & 5 planners  & 20    & 10\,s        \\
+    End effector     & 1 Panda request   & 4 planners  & 20    & 12\,s        \\
+    Ablation         & 15 Panda requests & 7 variants  & 10    & 10\,s        \\
+    Joint weights    & 1 PyBullet scene  & 4 planners  & 20    & 10\,s        \\
+    Bound relaxation & 4 maps, 1 Panda   & 7 policies  & 20    & 10/12\,s$^*$ \\
+    Path seeding     & 6 maps, 7 Panda   & 7 variants  & 30    & 30\,s        \\
+    \bottomrule
+    \multicolumn{5}{@{}l}{\footnotesize\rule{0pt}{2.5ex}$^*$ Also 0.1\,s, 1\,s, and 1000 extension attempts.}
+  \end{tabular}
 \end{table}
 
 \section{Results and Analysis}
@@ -219,105 +232,122 @@ The main difference is speed. The authors report milliseconds for their vectoriz
 
 \subsection{Objectives Beyond Path Length}\label{sec:res-objectives}
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=\textwidth]{paths.pdf}
-\caption{(a)--(c) Paths on the terrain maps ($10\times10$\,m, darker is higher, contour step 0.25\,m, black discs are obstacles). For each planner the run with the median cost is shown. \astar{} and AORRTC-r walk around the hills. AORRTC-i minimizes the flat distance and walks over them. (d)--(e) Example paths on Slalom. The path-length planner rotates through the doors (weighted cost 13.30), while \astar{} goes around the walls (11.17).}
-\label{fig:paths}
-\end{figure*}
-
 \begin{table}[t]
-\caption{Terrain: Median Surface Cost in Meters After 10\,s and Distance to the Best Known Cost (20 Seeds)}\label{tab:terrain}
-\centering
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lrrrrrr@{}}
-\toprule
- & \multicolumn{2}{c}{Mountain} & \multicolumn{2}{c}{Serpentine} & \multicolumn{2}{c}{Labyrinth} \\
-Planner & cost & gap & cost & gap & cost & gap \\
-\midrule
-\astar & \textbf{13.65} & 0.1\% & \textbf{14.43} & 0.4\% & \textbf{14.55} & 1.1\% \\
-AORRTC-r & 13.69 & 0.4\% & 14.47 & 0.7\% & 14.68 & 2.0\% \\
-AORRTC-rs & 13.67 & 0.3\% & 14.70 & 2.3\% & 14.89 & 3.5\% \\
-RRT-Connect & 14.41 & 5.7\% & 16.45 & 14.5\% & 17.25 & 19.9\% \\
-AORRTC-i & 14.49 & 6.3\% & 16.04 & 11.6\% & 17.32 & 20.4\% \\
-RRT-Connect-i & 14.93 & 9.5\% & 18.05 & 25.6\% & 18.53 & 28.8\% \\
-\bottomrule
-\end{tabular}
+  \caption{Terrain: Median Surface Cost in Meters After 10\,s and Distance to the Best Known Cost (Mountain and Serpentine, 20 Seeds)}\label{tab:terrain}
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+                  & \multicolumn{2}{c}{Mountain} & \multicolumn{2}{c}{Serpentine}                           \\
+    \cmidrule(lr){2-3} \cmidrule(lr){4-5}
+    Planner       & cost                         & gap                            & cost           & gap    \\
+    \midrule
+    \astar{}      & \textbf{13.65}               & 0.1\%                          & \textbf{14.43} & 0.4\%  \\
+    AORRTC-r      & 13.69                        & 0.4\%                          & 14.47          & 0.7\%  \\
+    AORRTC-rs     & 13.67                        & 0.3\%                          & 14.70          & 2.3\%  \\
+    RRT-Connect   & 14.41                        & 5.7\%                          & 16.45          & 14.5\% \\
+    AORRTC-i      & 14.49                        & 6.3\%                          & 16.04          & 11.6\% \\
+    RRT-Connect-i & 14.93                        & 9.5\%                          & 18.05          & 25.6\% \\
+    \bottomrule
+  \end{tabular}
+  \par\vspace{2pt}
+  \parbox{0.95\columnwidth}{\footnotesize\rule{0pt}{2.2ex}Labyrinth, the third map, keeps the same ordering: \cref{tab:labyrinth} in \cref{app:terrain}.}
 \end{table}
 
 \begin{figure*}[t]
-\centering
-\includegraphics[width=\textwidth]{convergence.pdf}
-\caption{Terrain: median cost of the best path against time, with nonparametric 99\% confidence intervals (20 seeds). Solid lines store the surface cost in the trees, dashed lines do not. AORRTC-i reports only its final path.}
-\label{fig:convergence}
+  \centering
+  \includegraphics[width=\textwidth]{convergence.pdf}
+  \caption{Terrain: median cost of the best path against time, with nonparametric 99\% confidence intervals (20 seeds). Solid lines store the surface cost in the trees, dashed lines do not. AORRTC-i reports only its final path.}\label{fig:convergence}
 \end{figure*}
 
-\textbf{The right objective matters most.} Table~\ref{tab:terrain} and Fig.~\ref{fig:convergence} show the terrain maps. AORRTC-i and RRT-Connect do not use the surface cost in their search, and they end 5.7\% to 20.4\% above the best known path. \astar{} stays within 1.1\% and is cheaper than both in all 60 pairs.
+\textbf{Setups.} The study compares the five planners of \cref{tab:setups} (\cref{app:setups}): the three variants of \cref{sec:gap}, the Python RRT-Connect without a cost bound, and the OMPL AORRTC (suffix \textbf{-i}). The four Python planners share the same search, collision checks, and step length, so every comparison isolates one cause: AORRTC-r against \astar{} is the stored-cost gap, \astar{} against AORRTC-rs is the price of the cheap filter, and \astar{} against AORRTC-i is the cost of ignoring the objective.
 
-\textbf{On terrain, the repair gives a small but consistent gain.} The literal version ends at most 2.0\% above the best known path. Its bound is too loose, so a search may return a path that is not cheaper. The planner still compares the exact cost of complete paths, discards such a path, and searches again. This costs time, but not correctness. \astar{} is cheaper in 56 of 60 pairs, typically by 0.35\%.
-
-\textbf{The cheap filter saves time.} \astar{} and AORRTC-rs solve the same problem, but \astar{} is cheaper in 57 of 60 pairs, typically by 1.2\%. AORRTC-rs evaluates 1.8 to 5.2 times as many surface lengths, because its filter needs one per vertex. On Mountain, \astar{} comes within 2\% of the best known cost after 0.29\,s and AORRTC-rs after 0.79\,s. On the other maps \astar{} needs 1.8 and 2.1\,s, and the median AORRTC-rs run does not get there in 10\,s.
-
+\textbf{The right objective matters most.} \cref{tab:terrain} and \cref{fig:convergence} show the terrain maps. AORRTC-i and RRT-Connect do not use the surface cost in their search, and they end 5.7\% to 20.4\% above the best known path. \astar{} stays within 1.1\% and is cheaper than both in all 60 pairs. The path-length planners even take the shorter planar routes, 12.7 to 12.8\,m against 13.3 to 13.9\,m for \astar{}, and still pay for it on the surface (\cref{fig:paths}): the integrated cost is not a monotone function of the planar length, so \astar{} walks around the hills while the length planners walk over them. % chktex 12
+% chktex 12
+\textbf{On terrain, the repair gives a small but consistent gain.} The literal version ends at most 2.0\% above the best known path. Its bound is too loose, so a search may return a path that is not cheaper. The planner still compares the exact cost of complete paths, discards such a path, and searches again. This costs time, but not correctness. \astar{} is cheaper in 56 of 60 pairs, typically by 0.35\%. % chktex 12
+% chktex 12
+\textbf{The cheap filter saves time.} \astar{} and AORRTC-rs solve the same problem, but \astar{} is cheaper in 57 of 60 pairs, typically by 1.2\%. AORRTC-rs evaluates 1.8 to 5.2 times as many surface lengths, because its filter needs one per vertex (\cref{tab:work}). On Mountain, \astar{} comes within 2\% of the best known cost after 0.29\,s and AORRTC-rs after 0.79\,s. On the other maps \astar{} needs 1.8 and 2.1\,s, and the median AORRTC-rs run does not get there in 10\,s. \cref{tab:invocations} shows the raw accounting on Mountain and Serpentine: \astar{} fires the cheap estimator about 94 million times on Mountain to cut the exact integrals from 333\,k to 55\,k, and about 42 million times on Serpentine to cut them from 147\,k to 36\,k. % chktex 12
+% chktex 12
 \begin{table}[t]
-\caption{One Query in $SE(2)$ and One on the Arm: Median True Cost and Length in the Configuration Space (20 Seeds)}\label{tab:pilots}
-\centering
-\begin{tabular}{@{}lrrrr@{}}
-\toprule
- & \multicolumn{2}{c}{Slalom, $SE(2)$} & \multicolumn{2}{c}{Panda, end effector} \\
-Planner & true cost & length & true cost & length \\
-\midrule
-\astar & 11.65 & 11.40 & 6.41 & 4.19 \\
-AORRTC-rs & \textbf{11.47} & 11.25 & 7.08 & \textbf{4.08} \\
-AORRTC-r & 13.59 & 12.22 & \textbf{6.32} & 4.48 \\
-AORRTC-i & 14.64 & \textbf{8.36} & 7.22 & 4.14 \\
-RRT-Connect & 20.48 & 12.51 & -- & -- \\
-\bottomrule
-\end{tabular}
+  \caption{Cheap-Estimator ($\chat$) and True-Cost ($c$) Edge Evaluations on Moonwalker Over the Whole Budget (Mean Over the Three Pilot Seeds, 10\,s)}\label{tab:invocations}
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}l rr rr@{}}
+    \toprule
+              & \multicolumn{2}{c}{Mountain} & \multicolumn{2}{c}{Serpentine}                                   \\
+    \cmidrule(lr){2-3} \cmidrule(lr){4-5}
+    Planner   & $\chat$ calls                & $c$ calls                      & $\chat$ calls & $c$ calls       \\
+    \midrule
+    \astar{}  & 93,756,626                   & \textbf{54,523 }               & 42,283,099    & \textbf{35,649} \\
+    AORRTC-rs & \textbf{0}                   & 332,911                        & \textbf{0}    & 147,073         \\
+    \bottomrule
+  \end{tabular}
+  \par\vspace{2pt}
+  \parbox{0.95\columnwidth}{\footnotesize\rule{0pt}{2.2ex}AORRTC-rs shows no cheap calls because its estimator is the exact cost. \astar{} evaluates $\chat$ for every filter candidate and integrates only accepted vertices, paths, and shortcuts. Recorded before the \textsc{Connect} stop of \cref{sec:loop}.} % chktex 12
 \end{table}
 
-\textbf{In $SE(2)$ the repair is important.} On Slalom (Table~\ref{tab:pilots}), the path-length planner takes the short route through the doors and pays for the rotations. \astar{} and AORRTC-rs find the longer way around, which is about 20\% cheaper under the true cost. The literal version costs 17\% more than \astar{} and is worse in all 20 pairs. The rotation weight of the true cost is six times that of the lower bound, so the stored costs are much too low here. $\chat$ and $c$ are equally fast to compute on this task, so AORRTC-rs has no disadvantage. The wrapped angle needs no change in the planner, only a suitable distance and interpolation.
+\begin{table}[t]
+  \caption{Terrain: Time to Come Within 2\% of the Best Known Cost and Number of Surface-Length Evaluations (Medians Over 20 Seeds)}\label{tab:work}
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}l ccc ccc@{}}
+    \toprule
+                & \multicolumn{3}{c}{Within 2\% of best [s]} & \multicolumn{3}{c}{Surface lengths}                                     \\
+    \cmidrule(lr){2-4} \cmidrule(lr){5-7}
+    Planner     & M                                          & S                                   & L     & M       & S      & L      \\
+    \midrule
+    \astar{}    & 0.29                                       & 1.79                                & 2.11  & 29,790  & 23,442 & 18,427 \\
+    AORRTC-rs   & 0.79                                       & never                               & never & 156,047 & 52,344 & 32,894 \\
+    AORRTC-r    & 0.27                                       & 1.73                                & 4.51  & 10,030  & 8,694  & 11,234 \\
+    RRT-Connect & never                                      & never                               & never & 331     & 345    & 494    \\
+    \bottomrule
+  \end{tabular}
+  \par\vspace{2pt}
+  \parbox{0.95\columnwidth}{\footnotesize\rule{0pt}{2.2ex}M/S/L = Mountain/Serpentine/Labyrinth. Never = not within 10\,s. Surface lengths: evaluations of the true surface cost over the whole budget, including path scoring and shortcutting for all setups, one per stored vertex for \astar{} and AORRTC-rs, and one per filter candidate for AORRTC-rs. AORRTC-r charges the cheap bound for every stored edge, so it pays the exact cost only for scoring and shortcutting. First-path times and the OMPL planners: \cref{tab:workfull} in \cref{app:setups}.}
+\end{table}
 
-\textbf{On the arm the repair makes no clear difference.} The path-length planner is worse than \astar{} in 17 of 20 pairs, although it has almost the same length in joint space. This shows again that a short joint path is not always a short tool path. \astar{} and AORRTC-r are almost equal: \astar{} is cheaper in 11 of 20 pairs. Both comparisons use a single query, so they show an effect but not its general size. AORRTC-i returned a valid path in 18 of 20 runs on Slalom, and on the arm it ran past its limit (median 49\,s instead of 12\,s). Neither fact changes the ranking, because its cost is higher in both cases.
-
+\textbf{In $SE(2)$ the repair is important.} On Slalom (\cref{tab:pilots} in \cref{app:se2}), the map offers two routes. The short one passes through two doors that are 1.1\,m wide, narrower than the 1.2\,m long side of the piano, so it needs rotations; the way around the wall ends is longer but needs none. The path-length planner takes the doors and pays for the rotations. \astar{} and AORRTC-rs find the longer way around, which is about 20\% cheaper under the true cost (\cref{fig:paths}d--e). The literal version costs 17\% more than \astar{} and is worse in all 20 pairs. The rotation weight of the true cost is six times that of the lower bound, so the stored costs are much too low here. $\chat$ and $c$ are equally fast to compute on this task, so AORRTC-rs has no disadvantage. The wrapped angle needs no change in the planner, only a suitable distance and interpolation. % chktex 12
+% chktex 12
+\textbf{On the arm the repair makes no clear difference.} The path-length planner is worse than \astar{} in 17 of 20 pairs, although it has almost the same length in joint space. This shows again that a short joint path is not always a short tool path, and that the joint-space length is not even a lower bound of this cost (\cref{fig:audit}). \astar{} and AORRTC-r are almost equal: \astar{} is cheaper in 11 of 20 pairs. AORRTC-rs is the weakest exact-costing setup (7.08 against 6.41 for \astar{}), because on this objective its filter pays a 16-node quadrature at every candidate vertex, whereas \astar{} filters with the cheap endpoint chord (\cref{app:objectives}). Both comparisons use a single query, so they show an effect but not its general size. AORRTC-i returned a valid path in 18 of 20 runs on Slalom, and on the arm it ran past its limit (median 49\,s instead of 12\,s). Neither fact changes the ranking, because its cost is higher in both cases. % chktex 12
+% chktex 12
 \subsection{What the Repeated Step Changes}\label{sec:res-loop}
 
-We first ran the studies without the stop of Section~\ref{sec:loop}. The repeated step then changed two results so much that we would have drawn wrong conclusions.
+We first ran the studies without the stop of \cref{sec:loop}. The repeated step then changed two results so much that we would have drawn wrong conclusions.
 
-On terrain, \textsc{Connect} repeated a step until the end in 59 of 60 runs of AORRTC-r, but in no run of \astar. AORRTC-r seemed to stay up to 16.6\% above the best known path, whereas it reaches 2.0\% with the stop. On the arm, the same happened in 26 of 30 runs of the unseeded planner on \emph{table under pick}. Path seeding seemed to save up to 38\% there, because the seeded runs were compared with a planner that had stopped searching. With the stop, the largest saving is 6\% and not reliable (Section~\ref{sec:res-seeding}).
+On terrain, \textsc{Connect} repeated a step until the end in 59 of 60 runs of AORRTC-r, but in no run of \astar. AORRTC-r seemed to stay up to 16.6\% above the best known path, whereas it reaches 2.0\% with the stop. On the arm, the same happened in 26 of 30 runs of the unseeded planner on \emph{table under pick}. Path seeding seemed to save up to 38\% there, because the seeded runs were compared with a planner that had stopped searching. With the stop, the largest saving is 6\% and not reliable (\cref{sec:res-seeding}).
 
 In the ablation, 23 of 150 runs without shortcutting were affected, but no conclusion changed. If \textsc{Connect} does not search for cheaper parents, its longest call in our tests has 25 steps. With this search, it can have thousands. The practical advice is simple: an implementation of Algorithm~1 should either stop when a step repeats or skip the cheaper-parent search in \textsc{Connect}.
 
 \subsection{Which Ingredients Matter?}\label{sec:res-ablation}
 
 \begin{table}[t]
-\caption{Ablation on 15 Panda Problems (150 Runs per Variant)}\label{tab:ablation}
-\centering
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lrrrr@{}}
-\toprule
- & Better / & Change of & Largest & Above \\
-Variant & worse & median & loss & best \\
-\midrule
-full & -- & -- & -- & 1.8\% \\
-rejection sampling & 0 / 13 & $+7.6\%$ & 18.7\% & 9.7\% \\
-no shortcutting & 1 / 14 & $+0.5\%$ & 114.8\% & 2.1\% \\
-no cheaper parent & 14 / 1 & $-0.4\%$ & 0.4\% & 1.3\% \\
-\quad not in \textsc{Connect} only & 9 / 6 & $-0.1\%$ & 3.2\% & 1.7\% \\
-$\alpha=0.25$ & 6 / 9 & $0.0\%$ & 0.6\% & 1.7\% \\
-$\alpha=4$ & 7 / 7 & $0.0\%$ & 3.3\% & 1.6\% \\
-\bottomrule
-\multicolumn{5}{@{}p{0.95\columnwidth}@{}}{\footnotesize\rule{0pt}{2.5ex}Better / worse: problems whose median final cost is below / above that of \emph{full}. Change and largest loss: median and maximum over the problems. Above best: median run, relative to the best known cost.}
-\end{tabular}
+  \caption{Ablation on 15 Panda Problems (150 Runs per Variant)}\label{tab:ablation}
+  \centering
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+                                       & Better / & Change of & Largest & Above \\
+    Variant                            & worse    & median    & loss    & best  \\
+    \midrule
+    full                               & ---      & ---       & ---     & 1.8\% \\
+    rejection sampling                 & 0 / 13   & $+7.6\%$  & 18.7\%  & 9.7\% \\
+    no shortcutting                    & 1 / 14   & $+0.5\%$  & 114.8\% & 2.1\% \\
+    no cheaper parent                  & 14 / 1   & $-0.4\%$  & 0.4\%   & 1.3\% \\
+    \quad not in \textsc{Connect} only & 9 / 6    & $-0.1\%$  & 3.2\%   & 1.7\% \\
+    $\alpha=0.25$                      & 6 / 9    & $0.0\%$   & 0.6\%   & 1.7\% \\
+    $\alpha=4$                         & 7 / 7    & $0.0\%$   & 3.3\%   & 1.6\% \\
+    \bottomrule
+    \multicolumn{5}{@{}p{0.95\columnwidth}@{}}{\footnotesize\rule{0pt}{2.5ex}Better / worse: problems whose median final cost is below / above that of \emph{full}. Change and largest loss: median and maximum over the problems. Above best: median run, relative to the best known cost.}
+  \end{tabular}
 \end{table}
 
 \begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{ablation.pdf}
-\caption{Ablation: each dot is one of the 15 problems, the black bar is their median. Blue is cheaper than the full planner, red is more expensive. The axis is linear up to $\pm5\%$ and logarithmic beyond.}
-\label{fig:ablation}
+  \centering
+  \includegraphics[width=\columnwidth]{ablation.pdf}
+  \caption{Ablation: each dot is one of the 15 problems, the black bar is their median. Blue is cheaper than the full planner, red is more expensive. The axis is linear up to $\pm5\%$ and logarithmic beyond.}\label{fig:ablation}
 \end{figure}
 
-Every variant solves all 150 runs, so the differences are in the path cost (Table~\ref{tab:ablation}, Fig.~\ref{fig:ablation}).
+Every variant solves all 150 runs, so the differences are in the path cost (\cref{tab:ablation}, \cref{fig:ablation}).
 
 \textbf{Direct sampling has the largest effect.} It is better on 13 of 15 problems and equal on the other two (sign test, $p<0.001$). In seven dimensions, useful states are rare. On one problem of the \emph{box} scene, a uniform sample can improve a path of 1.3 times the straight-line length with a probability of only 0.12\%, and for 1.1 times with 0.0037\%. In 10\,s, the median run with rejection sampling makes only 136 extension attempts, compared with 1135 for direct sampling. Part of the gap is specific to our code, which checks collisions before the much cheaper bound. In an earlier run with a second implementation that tests the bound first, direct sampling won by a smaller margin (12 problems better, 1 worse, typically 2.4\%).
 
@@ -334,34 +364,33 @@ Every variant solves all 150 runs, so the differences are in the path cost (Tabl
 \subsection{Does a Looser Bound Help?}\label{sec:res-bound}
 
 \begin{table}[t]
-\caption{Bound Policies: Median Final Cost (20 Seeds)}\label{tab:bound}
-\centering
-\footnotesize
-\setlength{\tabcolsep}{2.6pt}
-\begin{tabular}{@{}lrrrrrrr@{}}
-\toprule
- & Orig- & Strict & \multicolumn{3}{c}{Fixed} & & Adap- \\
-Task & inal & batches & 5\% & 10\% & 20\% & Pulse & tive \\
-\midrule
-Mountain & \textbf{13.64} & 14.26 & 14.31 & 14.30 & 14.28 & 14.27 & 14.28 \\
-Serpentine & \textbf{14.41} & 15.22 & 15.27 & 15.43 & 15.56 & 15.29 & 15.38 \\
-Labyrinth & \textbf{14.53} & 15.06 & 15.15 & 16.12 & 16.28 & 15.22 & 15.56 \\
-Slalom & \textbf{11.71} & 15.87 & 15.62 & 15.15 & 15.29 & 15.59 & 15.56 \\
-Table pick & \textbf{6.39} & 6.48 & 6.61 & 6.46 & 6.65 & 6.48 & 6.60 \\
-\bottomrule
-\end{tabular}
+  \caption{Bound Policies: Median Final Cost (20 Seeds)}\label{tab:bound}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{2.6pt}
+  \begin{tabular}{@{}lrrrrrrr@{}}
+    \toprule
+               & Orig-          & Strict  & \multicolumn{3}{c}{Fixed} &       & Adap-                 \\
+    Task       & inal           & batches & 5\%                       & 10\%  & 20\%  & Pulse & tive  \\
+    \midrule
+    Mountain   & \textbf{13.64} & 14.26   & 14.31                     & 14.30 & 14.28 & 14.27 & 14.28 \\
+    Serpentine & \textbf{14.41} & 15.22   & 15.27                     & 15.43 & 15.56 & 15.29 & 15.38 \\
+    Labyrinth  & \textbf{14.53} & 15.06   & 15.15                     & 16.12 & 16.28 & 15.22 & 15.56 \\
+    Slalom     & \textbf{11.71} & 15.87   & 15.62                     & 15.15 & 15.29 & 15.59 & 15.56 \\
+    Table pick & \textbf{6.39}  & 6.48    & 6.61                      & 6.46  & 6.65  & 6.48  & 6.60  \\
+    \bottomrule
+  \end{tabular}
 \end{table}
 
 \begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{relaxation.pdf}
-\caption{Adaptive relaxation against its two controls: median paired cost increase with 95\% bootstrap intervals (20 seeds). Values above zero mean that relaxation is worse. The two panels have different scales.}
-\label{fig:relaxation}
+  \centering
+  \includegraphics[width=\columnwidth]{relaxation.pdf}
+  \caption{Adaptive relaxation against its two controls: median paired cost increase with 95\% bootstrap intervals (20 seeds). Values above zero mean that relaxation is worse. The two panels have different scales.}\label{fig:relaxation}
 \end{figure}
 
-All policies are applied to \astar. Table~\ref{tab:bound} shows that the original schedule has the lowest median on all five tasks.
+All policies are applied to \astar. \Cref{tab:bound} shows that the original schedule has the lowest median on all five tasks.
 
-\textbf{Relaxation alone gives no reliable gain.} Against strict batches (Fig.~\ref{fig:relaxation}, left), the adaptive policy has a median paired difference of zero on Slalom and the arm and below 0.1\% on Mountain. It is 1.1\% worse on Serpentine (worse in 17 of 20 pairs, sign test with Holm correction, $p=0.013$) and 3.9\% worse on Labyrinth, where only the bootstrap interval excludes zero. A fixed allowance of 20\% loses all 40 pairs on these two maps. The idea behind relaxation rarely works in practice. On Mountain, the adaptive policy found 6717 paths above the best cost, but shortcutting turned only 83 of them (1.2\%) into improvements. The median run spent 4.4 of its 10\,s on shortcutting. The PyBullet prototype agrees: a bound that is 10\% looser gives the same final path on 10 of 20 seeds, a better one on 5, and a worse one on 5.
+\textbf{Relaxation alone gives no reliable gain.} Against strict batches (\cref{fig:relaxation}, left), the adaptive policy has a median paired difference of zero on Slalom and the arm and below 0.1\% on Mountain. It is 1.1\% worse on Serpentine (worse in 17 of 20 pairs, sign test with Holm correction, $p=0.013$) and 3.9\% worse on Labyrinth, where only the bootstrap interval excludes zero. A fixed allowance of 20\% loses all 40 pairs on these two maps. The idea behind relaxation rarely works in practice. On Mountain, the adaptive policy found 6717 paths above the best cost, but shortcutting turned only 83 of them (1.2\%) into improvements. The median run spent 4.4 of its 10\,s on shortcutting. The PyBullet prototype agrees: a bound that is 10\% looser gives the same final path on 10 of 20 seeds, a better one on 5, and a worse one on 5.
 
 \textbf{Restarting is the larger problem.} Strict batches use the same bound as the original schedule and only add the restarts. This alone raises the cost by 4\% to 6\% on the terrain maps and by 33\% on Slalom (paired medians), and it loses all 80 pairs on these maps. On the arm, half of the pairs are ties. A plausible explanation is that a bounded search needs large trees before it finds a path through a narrow part of the space, and a restart throws them away. We tested only one batch size. Without the second control, we would have blamed the relaxation for this loss.
 
@@ -370,38 +399,38 @@ All policies are applied to \astar. Table~\ref{tab:bound} shows that the origina
 \subsection{Does the Best Path Help the Next Search?}\label{sec:res-seeding}
 
 \begin{table}[t]
-\caption{Path Seeding: Median Paired Cost Saving in \% Against Empty Trees (30 Seeds, Positive Is Better)}\label{tab:seeding}
-\centering
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lrrrrrr@{}}
-\toprule
- & \multicolumn{2}{c}{Half} & \multicolumn{4}{c}{Bidirectional} \\
-Task & sparse & $\eta$ & sparse & $\eta$ & $\eta/2$ & $\eta/4$ \\
-\midrule
-Mountain & 0.03 & 0.05 & 0.05 & \textbf{0.08} & 0.00 & 0.00 \\
-Serpentine & 0.08 & 0.13 & \textbf{0.23} & 0.15 & $-0.27$ & $-0.72$ \\
-Labyrinth & \textbf{0.65} & 0.52 & 0.48 & 0.04 & $-1.86$ & $-6.16$ \\
-\midrule
-$SE(2)$ easy & 1.40 & 1.86 & 1.63 & 2.95 & \textbf{2.97} & 2.94 \\
-$SE(2)$ medium & 5.06 & 6.37 & 7.24 & 8.55 & 9.72 & \textbf{10.22} \\
-$SE(2)$ hard & 4.87 & 6.66 & 9.78 & 11.59 & \textbf{13.78} & 13.46 \\
-\midrule
-Table under pick & $-1.07$ & $-0.84$ & 0.27 & $-0.48$ & $-1.87$ & \textbf{6.27} \\
-Bookshelf tall & 0.00 & 0.00 & 0.00 & 0.00 & 2.57 & \textbf{4.05} \\
-Box & 0.00 & 0.00 & 0.00 & 0.00 & $-1.13$ & $-0.11$ \\
-Cage & $-2.03$ & $-14.52$ & $-2.56$ & $-11.69$ & $-13.75$ & $-15.69$ \\
-3 other scenes & 0.00 & 0.00 & 0.00 & 0.00 & 0.00 & 0.00 \\
-\bottomrule
-\end{tabular}
+  \caption{Path Seeding: Median Paired Cost Saving in \% Against Empty Trees (30 Seeds, Positive Is Better)}\label{tab:seeding}
+  \centering
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+                     & \multicolumn{2}{c}{Half} & \multicolumn{4}{c}{Bidirectional}                                                                   \\
+    Task             & sparse                   & $\eta$                            & sparse        & $\eta$        & $\eta/2$       & $\eta/4$       \\
+    \midrule
+    Mountain         & 0.03                     & 0.05                              & 0.05          & \textbf{0.08} & 0.00           & 0.00           \\
+    Serpentine       & 0.08                     & 0.13                              & \textbf{0.23} & 0.15          & $-0.27$        & $-0.72$        \\
+    Labyrinth        & \textbf{0.65}            & 0.52                              & 0.48          & 0.04          & $-1.86$        & $-6.16$        \\
+    \midrule
+    $SE(2)$ easy     & 1.40                     & 1.86                              & 1.63          & 2.95          & \textbf{2.97}  & 2.94           \\
+    $SE(2)$ medium   & 5.06                     & 6.37                              & 7.24          & 8.55          & 9.72           & \textbf{10.22} \\
+    $SE(2)$ hard     & 4.87                     & 6.66                              & 9.78          & 11.59         & \textbf{13.78} & 13.46          \\
+    \midrule
+    Table under pick & $-1.07$                  & $-0.84$                           & 0.27          & $-0.48$       & $-1.87$        & \textbf{6.27}  \\
+    Bookshelf tall   & 0.00                     & 0.00                              & 0.00          & 0.00          & 2.57           & \textbf{4.05}  \\
+    Box              & 0.00                     & 0.00                              & 0.00          & 0.00          & $-1.13$        & $-0.11$        \\
+    Cage             & $-2.03$                  & $-14.52$                          & $-2.56$       & $-11.69$      & $-13.75$       & $-15.69$       \\
+    3 other scenes   & 0.00                     & 0.00                              & 0.00          & 0.00          & 0.00           & 0.00           \\
+    \bottomrule
+  \end{tabular}
 \end{table}
 
-\textbf{Seeding helps in $SE(2)$.} Table~\ref{tab:seeding} compares the six variants with the unseeded planner. In $SE(2)$ all of them save cost on every map, and the saving grows with the difficulty of the map. The best variant on the hard map saves 13.8\% (95\% bootstrap interval 11.2\% to 15.2\%) and is better in 29 of 30 pairs.
+\textbf{Seeding helps in $SE(2)$.} \Cref{tab:seeding} compares the six variants with the unseeded planner. In $SE(2)$ all of them save cost on every map, and the saving grows with the difficulty of the map. The best variant on the hard map saves 13.8\% (95\% bootstrap interval 11.2\% to 15.2\%) and is better in 29 of 30 pairs.
 
 \textbf{Points on the edges are useful there.} With both trees seeded, the best dense variant saves 1.4 to 1.8 times as much as the sparse one. Keeping the corners is not enough, because the trees need vertices close to the places where a cheaper connection starts. Seeding both trees with the whole path is better than giving each tree one half.
 
 \textbf{It is not a general improvement.} On the terrain maps the sparse variants save less than 1\%, and the densest seeds make Labyrinth 6.2\% worse. More vertices also make \textsc{Nearest} slower. On the arm no variant has a reliable gain: every 95\% interval includes zero. The largest median saving is 6.3\% on \emph{table under pick} ($-6.1$\% to 14.3\%), and on \emph{cage} the dense variants are 12\% to 16\% worse in the median, also with wide intervals. All variants solve 30 of 30 runs, except on \emph{bookshelf tall} (11 to 13), where only runs solved by both planners are compared. These intervals are not corrected for the number of comparisons.
 
-The gains in $SE(2)$ fit the result of Section~\ref{sec:res-bound}. What a search has learned about narrow passages is valuable. A restart discards it, and seeding keeps a part of it.
+The gains in $SE(2)$ fit the result of \cref{sec:res-bound}. What a search has learned about narrow passages is valuable. A restart discards it, and seeding keeps a part of it.
 
 \section{Discussion and Limitations}
 
@@ -429,5 +458,196 @@ D.~Beresnev: software framework, cost accounting, objectives. W.~Hengsritawat: a
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}
+
+\clearpage
+\appendices{}
+
+\section{Planner Setups and Work Counts}\label[appendix]{app:setups}
+
+The cost experiments of \cref{sec:res-objectives} compare the five setups of \cref{tab:setups}. The four Python planners share one implementation of the search, the same collision checks, and the step length of 0.5; they differ only in what they charge for a new edge and what their \textsc{Nearest} filter evaluates. The OMPL reference is kept separate: its adapter exposes only the final path, its internal cost calls are not instrumented, and it records one solution event instead of an anytime trace.
+
+\begin{table}[t]
+  \caption{Setups of the Cost Experiments}\label{tab:setups}
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Setup       & Code   & Stored cost & Edge filter \\
+    \midrule
+    \astar{}    & Python & $c$         & $\chat$     \\
+    AORRTC-r    & Python & $\chat$     & $\chat$     \\
+    AORRTC-rs   & Python & $c$         & $c$         \\
+    RRT-Connect & Python & $c$         & none        \\
+    AORRTC-i    & OMPL   & length      & length      \\
+    \bottomrule
+  \end{tabular}
+  \par\vspace{2pt}
+  \parbox{0.95\columnwidth}{\footnotesize\rule{0pt}{2.2ex}Stored cost: what a new vertex is charged for its edge (\cref{sec:gap}). Edge filter: what \textsc{Nearest} evaluates per candidate. AORRTC-i is the stock OMPL planner; it optimizes and reports only the path length.}
+\end{table}
+
+Four comparisons isolate one cause each:
+\begin{itemize}
+  \item AORRTC-r against \astar{}: both filter with $\chat$, but one stores $\chat$ and the other $c$. The difference is the stored-cost gap of \cref{sec:gap}.
+  \item \astar{} against AORRTC-rs: both store $c$, but one filters with $\chat$ and the other with $c$. The difference is the price of the cheap filter.
+  \item \astar{} against AORRTC-i: the OMPL planner optimizes path length, and its path is rescored with the true objective. The difference is the cost of ignoring the objective.
+  \item \astar{} against RRT-Connect: the Python RRT-Connect has no cost bound. The difference is what the anytime search adds over one feasible path.
+\end{itemize}
+
+\Cref{tab:workfull} lists the complete measurements behind \cref{tab:work} of the main text, adding the first-path times and the two OMPL planners. Three readings. First, the cheap filter is what buys the time: on Mountain, AORRTC-rs computes 5.2 times as many surface lengths as \astar, and the median AORRTC-rs run never comes within 2\% of the best known cost, whereas \astar{} gets there after 0.29\,s. Second, AORRTC-r pays the exact cost only for scoring and shortcutting, because it charges the cheap bound for every stored edge; its low count does not mean good paths. Third, the counts of the OMPL planners count only the adapter-level path scorings, so they are not comparable with the Python search.
+
+\begin{table*}[t]
+  \caption{Terrain: Speed and Work of All Six Setups (Medians Over 20 Seeds; M = Mountain, S = Serpentine, L = Labyrinth)}\label{tab:workfull}
+  \centering
+  \footnotesize
+  \begin{minipage}{0.93\textwidth}
+    \centering
+    \begin{tabular}{@{}l ccc ccc ccc@{}}
+      \toprule
+                    & \multicolumn{3}{c}{First path [s]} & \multicolumn{3}{c}{Within 2\% of best [s]} & \multicolumn{3}{c}{Surface lengths}                                                     \\
+      \cmidrule(lr){2-4} \cmidrule(lr){5-7} \cmidrule(lr){8-10}
+      Planner       & M                                  & S                                          & L                                   & M     & S     & L     & M       & S      & L      \\
+      \midrule
+      \astar{}      & 0.01                               & 0.03                                       & 0.05                                & 0.29  & 1.79  & 2.11  & 29,790  & 23,442 & 18,427 \\
+      AORRTC-rs     & 0.01                               & 0.03                                       & 0.05                                & 0.79  & never & never & 156,047 & 52,344 & 32,894 \\
+      AORRTC-r      & 0.01                               & 0.02                                       & 0.04                                & 0.27  & 1.73  & 4.51  & 10,030  & 8,694  & 11,234 \\
+      RRT-Connect   & 0.03                               & 0.07                                       & 0.17                                & never & never & never & 331     & 345    & 494    \\
+      RRT-Connect-i & 0.12                               & 0.16                                       & 0.21                                & never & never & never & 27      & 28     & 28     \\
+      AORRTC-i      & ---                                & ---                                        & ---                                 & never & never & never & 2       & 2      & 4      \\
+      \bottomrule
+    \end{tabular}
+    \par\vspace{3pt}
+    \rule{0pt}{2.2ex}First path: end of the first unbounded search. Within 2\%: first time the best path of the run is within 2\% of the best known cost; never means not within 10\,s. Surface lengths: evaluations of the true surface cost over the whole budget, including path scoring and shortcutting for all setups, one per stored vertex for \astar{} and AORRTC-rs, and one per filter candidate for AORRTC-rs. The OMPL planners are not instrumented; their counts are the adapter-level path scorings, and the first path of AORRTC-i is not reported.
+  \end{minipage}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.49\textwidth]{accounting_mountain.png}\hfill
+  \includegraphics[width=0.49\textwidth]{accounting_serpentine.png}
+  \caption{Where the budget of the two exact-costing setups goes on Mountain (left) and Serpentine (right): work over the whole budget, mean $\pm$ sample std over the three pilot seeds. The exact filter of AORRTC-rs costs several times the work of the cheap filter of \astar.}\label{fig:accounting}
+\end{figure*}
+
+\section{The Three Objectives in Detail}\label[appendix]{app:objectives}
+
+All three objectives of \cref{sec:objectives} are additive, non-negative, and symmetric, which is what the safety argument of \cref{sec:gap} needs. This appendix lists the remaining assumptions and the implementation details.
+
+\textbf{Terrain.} The height of the Moonwalker maps is a sum of rotated anisotropic Gaussian hills on ${[0,10]}^2$, with circular obstacles as forbidden disks: one hill and one disc on Mountain, four and five on Serpentine, seven and ten on Labyrinth, all with the same start and goal. For every $t$, the integrand of the terrain cost satisfies $\sqrt{\lVert d\rVert^2+{(\nabla H\cdot d)}^2}\ge\lVert d\rVert$, so $c(a,b)\ge\chat(a,b)=\lVert d\rVert$. By the triangle inequality, the planar length of any path is at least the straight-line distance between its endpoints, so $\chat$ is also an admissible cost-to-go. The gradient of the summed hills is analytic, and the integral uses 64 Gauss-Legendre nodes with precomputed nodes and weights. Motion validity is checked analytically: the square domain is convex, so a segment stays inside it if and only if both endpoints do, and the distance from each obstacle centre to the segment is compared with its radius.
+
+\textbf{Piano.} With the wrapped difference $-\pi\le\Delta\theta<\pi$, the true cost and the bound of \cref{sec:objectives} are Euclidean norms in the same coordinates, with rotation weights $w=6$ and $\hat{w}=1$. Because $0\le\hat{w}\le w$, the estimate never exceeds the true cost, and because both are metrics, the unit-weight distance is an admissible cost-to-go as well. The constructor rejects an estimator weight above the true weight rather than producing an inadmissible bound. The map has two routes by design: both doors are 1.1\,m wide, narrower than the 1.2\,m piano, so the door route needs rotation, while the bypass around the wall ends is longer but needs none. One steering step of 0.5 in the configuration metric rotates the pose by at most $0.5/r\approx0.745$\,rad, with the half-diagonal $r\approx0.671$\,m.
+
+\textbf{End effector: admissibility.} Let $\gamma(t)$ be the pose path of the tool under the joint-space edge, seen in the product metric $d_P\big((p_1,R_1),(p_2,R_2)\big)=\sqrt{\lVert p_2-p_1\rVert^2+{\big(w\,\theta(R_1,R_2)\big)}^2}$, with the geodesic angle $\theta$ on $SO(3)$. The integrand of the end-effector cost is the speed of $\gamma$ in this metric, so $c(a,b)$ is the arc length of $\gamma$, and the bound $\chat$ is the distance between its endpoints, which no curve can undercut. The product metric satisfies the triangle inequality, so the chord is an admissible cost-to-go too. The unweighted joint-space length fails both roles: in \cref{fig:audit} it lies above the true cost for many sampled edges.
+
+\textbf{End effector: implementation.} Forward kinematics walks the spherized URDF as a serial chain, and the Jacobian column of revolute joint $i$ is ${\big(z_i\times(p-o_i),\,z_i\big)}^{\!\top}$, with the world-frame axis $z_i$ and origin $o_i$. The integral uses 16 Gauss-Legendre nodes. Because quadrature can undercut the true cost, the stored edge cost is the maximum of the quadrature and the endpoint chord, which also guarantees that the cheap filter never exceeds the stored cost. Endpoint poses are cached by configuration bytes, because the same tree states are filtered repeatedly.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{audit.png}
+  \caption{Audit of the two candidate estimates of the end-effector cost on 160 random edges (dashed line: identity). Left: the unweighted joint-space length, which often lies above the true cost and is therefore not admissible. Right: the endpoint-pose chord, which stays below it. Diagnostic of the cost notebook; it does not involve the planner.}\label{fig:audit}
+\end{figure}
+
+\section{Additional Terrain Results}\label[appendix]{app:terrain}
+
+Labyrinth, the densest of the three maps, keeps the ordering of \cref{tab:terrain}: \astar{} ends 1.1\% above the best known cost, and the planners that ignore the surface cost end 19.9\% to 28.8\% above it (\cref{tab:labyrinth}).
+
+\begin{table}[t]
+  \caption{Terrain: Median Surface Cost on Labyrinth After 10\,s and Distance to the Best Known Cost (20 Seeds)}\label{tab:labyrinth}
+  \centering
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    Planner       & cost           & gap    \\
+    \midrule
+    \astar{}      & \textbf{14.55} & 1.1\%  \\
+    AORRTC-r      & 14.68          & 2.0\%  \\
+    AORRTC-rs     & 14.89          & 3.5\%  \\
+    RRT-Connect   & 17.25          & 19.9\% \\
+    AORRTC-i      & 17.32          & 20.4\% \\
+    RRT-Connect-i & 18.53          & 28.8\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\Cref{fig:anytime-planar} adds the planar-length curves to the surface-cost curves of \cref{fig:convergence}: the length planners keep the shortest planar routes on all three maps and still end with the highest surface cost.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.325\textwidth]{anytime_mountain_planar.png}\hfill
+  \includegraphics[width=0.325\textwidth]{anytime_serpentine_planar.png}\hfill
+  \includegraphics[width=0.325\textwidth]{anytime_labyrinth_planar.png}
+  \caption{Best planar path length over time on the terrain maps. Three-seed pilot study of the cost notebooks (10\,s per run), recorded before the \textsc{Connect} stop of \cref{sec:loop}; the surface-cost curves of the repaired planner at 20 seeds are in \cref{fig:convergence}.}\label{fig:anytime-planar}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.49\textwidth]{anytime_labyrinth_terrain.png}\hfill
+  \includegraphics[width=0.49\textwidth]{anytime_labyrinth_planar.png}
+  \caption{Labyrinth, both views over time: terrain cost (left) and planar length (right). Same three-seed pilot study as in \cref{fig:anytime-planar}. AORRTC-r stalls on its first path in both views --- the repeated step of \cref{sec:res-loop}; with the stop, its median reaches 14.68 (\cref{tab:labyrinth}).}\label{fig:anytime-labyrinth}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.27\textwidth]{labyrinth_path_aorrtc-i.png}
+  \includegraphics[width=0.27\textwidth]{labyrinth_path_aorrtc-r.png}
+  \includegraphics[width=0.27\textwidth]{labyrinth_path_aorrtc-rs.png}\\[2pt]
+  \includegraphics[width=0.27\textwidth]{labyrinth_path_aorrtc_star.png}
+  \includegraphics[width=0.27\textwidth]{labyrinth_path_rrt-connect.png}
+  \caption{Labyrinth: best path of each setup (titles give the terrain cost and the planar length of the run). Same three-seed pilot study as in \cref{fig:anytime-planar}. \astar{} threads between the hills; the path-length planners take shorter planar routes over steeper ground.}\label{fig:labyrinth-paths} % chktex 12
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{paths.pdf}
+  \caption{Panels (a)--(c) show the paths on the terrain maps ($10\times10$\,m, darker is higher, contour step 0.25\,m, black discs are obstacles); for each planner the run with the median cost is shown. \astar{} and AORRTC-r walk around the hills, and AORRTC-i minimizes the flat distance and walks over them. Panels (d)--(e) show example paths on Slalom: the path-length planner rotates through the doors (weighted cost 13.30), while \astar{} goes around the walls (11.17).}\label{fig:paths} % chktex 12
+\end{figure*}
+
+\section{Piano and End-Effector Results}\label[appendix]{app:se2}
+
+\Cref{tab:pilots} holds the single-query comparisons of \cref{sec:res-objectives}.
+
+\begin{table}[t]
+  \caption{One Query in $SE(2)$ and One on the Arm: Median True Cost and Length in the Configuration Space (20 Seeds)}\label{tab:pilots}
+  \centering
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+                & \multicolumn{2}{c}{Slalom, $SE(2)$} & \multicolumn{2}{c}{Panda, end effector}                                 \\
+    Planner     & true cost                           & length                                  & true cost     & length        \\
+    \midrule
+    \astar{}    & 11.65                               & 11.40                                   & 6.41          & 4.19          \\
+    AORRTC-rs   & \textbf{11.47}                      & 11.25                                   & 7.08          & \textbf{4.08} \\
+    AORRTC-r    & 13.59                               & 12.22                                   & \textbf{6.32} & 4.48          \\
+    AORRTC-i    & 14.64                               & \textbf{8.36}                           & 7.22          & 4.14          \\
+    RRT-Connect & 20.48                               & 12.51                                   & ---           & \textendash{} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+For Slalom, \cref{fig:piano-anytime} shows both objectives over time and \cref{fig:piano-paths} the best path of each setup: \astar{} and AORRTC-rs reach the rotation-cheaper bypass, while the path-length planners rotate through the doors.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.49\textwidth]{anytime_piano_weighted.png}\hfill
+  \includegraphics[width=0.49\textwidth]{anytime_piano_unit.png}
+  \caption{Slalom over time: best rotation-weighted cost (left) and best unit-weight configuration-space length (right). Three-seed pilot study (10\,s), recorded before the \textsc{Connect} stop of \cref{sec:loop}. \astar{} and AORRTC-rs reach the bypass; the path-length planners keep the shorter, rotation-heavy door route.}\label{fig:piano-anytime} % chktex 12
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.49\textwidth]{anytime_panda_objective.png}\hfill
+  \includegraphics[width=0.49\textwidth]{anytime_panda_original.png}
+  \caption{Panda \emph{table pick} over time: best end-effector cost (left) and best unweighted joint-space length (right). Three-seed pilot study (12\,s), recorded before the \textsc{Connect} stop of \cref{sec:loop}. Minimising the joint length does not minimise the tool motion: AORRTC-i ends with the shortest joint path but the highest cost.}\label{fig:panda-anytime}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.22\textwidth]{piano_path_aorrtc-i.png}
+  \includegraphics[width=0.22\textwidth]{piano_path_aorrtc-r.png}
+  \includegraphics[width=0.22\textwidth]{piano_path_aorrtc-rs.png}\\[2pt]
+  \includegraphics[width=0.22\textwidth]{piano_path_aorrtc_star.png}
+  \includegraphics[width=0.22\textwidth]{piano_path_rrt-connect.png}
+  \caption{Slalom: best path of each setup in the three-seed pilot study. \astar{} and AORRTC-rs go around the walls; the path-length planners rotate through the doors.}\label{fig:piano-paths} % chktex 12
+\end{figure*}
+
+For the arm, \cref{fig:panda-anytime} shows the end-effector cost against the unweighted joint-space length over time: the shortest joint paths do not give the shortest tool motion. The frozen repository stores one path video per setup instead of still images.
+
+
 
 \end{document}

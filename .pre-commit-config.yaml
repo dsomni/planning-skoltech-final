@@ -1,7 +1,7 @@
 repos:
 - repo: https://github.com/astral-sh/uv-pre-commit
   # uv version.
-  rev: 0.13.14
+  rev: 0.13.17
   hooks:
   - id: uv-sync
   - id: uv-lock
@@ -13,7 +13,7 @@ repos:
   rev: v6.0.0
   hooks:
   - id: check-added-large-files
-    args: [ "--maxkb=51200" ]
+    args: [ "--maxkb=70000" ]
   - id: check-merge-conflict
   - id: check-toml
   - id: check-yaml
