@@ -15,6 +15,24 @@ AORRTC study (explanation, Panda ablation, moonwalker comparison). The [Phase 4 
 compares seven search schedules on the same five queries as notebooks 01–03.
 The neighbour-metric and clearance sweeps remain separate work.
 
+## Final report and slides
+
+- **Paper:** [`report/final/main.pdf`](report/final/main.pdf) (IEEE conference style, LaTeX source in
+  [`report/final/`](report/final/README.md)). It covers the cost accounting of AORRTC, a stop for a repeated
+  step in CONNECT, the ablation of four ingredients, bound relaxation, path seeding, and the PyBullet prototype.
+- **Slides:** [`materials/Reproducing_and_Extending_AORRTC_final_presentation_with_backup.pptx`](materials/Reproducing_and_Extending_AORRTC_final_presentation_with_backup.pptx).
+- **Where the numbers come from:** after the CONNECT fix (CONNECT stops when a step repeats, and a run with a
+  time limit no longer ends early after 1000 useless samples), all studies of the paper were run again with
+  [`scripts/rerun_connect_fix.py`](scripts/rerun_connect_fix.py). The results are in
+  [`results/frozen/connect_fix/`](results/frozen/connect_fix/), and
+  [`report/final/scripts/check_tables.py`](report/final/scripts/check_tables.py) compares every table of the
+  paper with them. Notebooks 01–03 were also run again after the fix (20 seeds) and give the figures over time
+  in the appendix of the paper. Notebooks 04–07, the separate reports in `report/` and the progress notes show
+  runs from before the fix, so some of their numbers differ from the paper. Section VI-C of the paper explains
+  which results the fix changed (AORRTC-r on terrain and path seeding on the arm).
+- **Team reports:** [cost accounting](report/cost_dmitry/report.pdf), [bound relaxation](report/relaxation_duvan/report.pdf),
+  [path seeding](README_DENSE_SEED.md).
+
 ## Phase 4 · Does a looser search bound pay off?
 
 **Keep the uncapped strict schedule for cost on these five queries.** It
@@ -60,7 +78,8 @@ omits self-collisions.
 - [`uv`](https://docs.astral.sh/uv/) for environment and lock management.
 - A C++ toolchain is **not** required for the default stack. VAMP and PyBullet
   are deliberately not used (VAMP needs CMake/Eigen, PyBullet has no cp313
-  wheel); the 7-DoF backend is pure Python.
+  wheel); the 7-DoF backend is pure Python. The only exception is the separate
+  prototype in Notebook 08, which installs PyBullet itself (Google Colab).
 
 ### Install
 
@@ -325,7 +344,7 @@ OMPL with no source changes). The patch is implemented in
 `Objective` now counts exact and bound evaluations. `RunStats` exposes
 `edge_cost_calls`, `edge_bound_calls`, and `integral_evals`, while each
 `SolutionEvent` snapshots those cumulative counters at the final accepted
-solution. The moonwalker experiment runs six setups on the saved
+solution. The moonwalker experiment runs five setups on the saved
 `mountain`, `serpentine`, and `labyrinth` maps. Each map produces a result
 object with quality and cost-count tables, objective and space-length
 cost-over-time curves, and per-setup path/GIF/3-D artifacts. Path rendering is part of the
@@ -374,6 +393,7 @@ validation).
 | [`notebooks/05_panda_ablation.ipynb`](notebooks/05_panda_ablation.ipynb) | Panda ablation of the shared AORRTC switches | `sampler`, `resample`, `metric_alpha`, `simplify`; 15 problems × 10 seeds |
 | [`notebooks/06_moonwalker_comparison.ipynb`](notebooks/06_moonwalker_comparison.ipynb) | Shared team planners and shared-AORRTC configurations on the three moonwalker maps | 20 seeds, 10 s, OMPL references |
 | [`notebooks/07_bound_relaxation.ipynb`](notebooks/07_bound_relaxation.ipynb) | Seven cost-bound schedules on Mountain, Serpentine, Labyrinth, Slalom and Panda table pick | 20 seeds, 10 or 12 s, short deadlines and work caps |
+| [`notebooks/08_panda_pybullet_metric_slack.ipynb`](notebooks/08_panda_pybullet_metric_slack.ipynb) | Separate PyBullet prototype on a Panda with one box: joint-weighted nearest neighbour and a 10% looser bound | 20 seeds, 10 s; written for Google Colab, does not use `planbench` |
 
 Curated figures and animations are in `results/frozen/`; see
 [`results/frozen/README.md`](results/frozen/README.md) for a one-page summary.

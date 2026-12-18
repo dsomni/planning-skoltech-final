@@ -152,11 +152,17 @@ for label, groups in (("tab:workfull", all_groups),):
 
 # Main text: cheap-bound and true-cost calls per run (same terrain runs, counters of each run record).
 calls = pd.read_csv(FIXED / "terrain" / "calls.csv")
-assert (calls.edge_cost_calls.values == g.set_index("run_id").cost_calls.loc[calls.run_id].values).all()
+assert (
+    calls.edge_cost_calls.values == g.set_index("run_id").cost_calls.loc[calls.run_id].values
+).all()
 calls = calls.groupby(["planner", "map"])[["edge_bound_calls", "edge_cost_calls"]].median()
 for planner, cells in rows("tab:invocations").items():
     for mi, m in enumerate(maps):
-        check(("tab:invocations", planner, "c_hat", m), cells[mi], calls.loc[(planner, m), "edge_bound_calls"] / 1e6)
+        check(
+            ("tab:invocations", planner, "c_hat", m),
+            cells[mi],
+            calls.loc[(planner, m), "edge_bound_calls"] / 1e6,
+        )
         check(
             ("tab:invocations", planner, "c", m),
             cells[3 + mi].replace(",", ""),

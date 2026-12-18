@@ -21,6 +21,16 @@ store the true cost.
 - Repeated Dmitry's comparison of six planners on his three moonwalker maps with
   20 seeds, and tested the configuration from the Panda there
   ([Notebook 06](../notebooks/06_moonwalker_comparison.ipynb)).
+- Found and fixed a repeated step in CONNECT: it could add the same state again and
+  again until the time ran out. CONNECT now stops when a step repeats, and a run with a
+  time limit no longer ends early after 1000 useless samples (two tests). Ran all studies
+  of the paper again with the fix ([`scripts/rerun_connect_fix.py`](../scripts/rerun_connect_fix.py),
+  results in [`results/frozen/connect_fix/`](../results/frozen/connect_fix/)).
+- Wrote the [final paper](../report/final/main.pdf) with the team.
+
+The tables below are from before the CONNECT fix. The final numbers are in Tables II and
+IV of the paper. The conclusions of the ablation did not change; on the moonwalker maps,
+AORRTC-r is now much better (see below).
 
 ## Evidence: Panda
 
@@ -79,7 +89,8 @@ it is above the cheapest path of all runs:
 
 - Storing the surface length in the tree (AORRTC*, AORRTC-rs) makes the difference.
   AORRTC-r follows Algorithm 1 line by line, stores the flat distance, and stops
-  improving within the first second.
+  improving within the first second. This was caused by the repeated step in CONNECT:
+  with the fix, AORRTC-r ends 0.4%, 0.7% and 2.0% above the best known cost.
 - AORRTC* gets within 2% of the best known cost after 0.33, 1.7 and 3.5 s. AORRTC-rs
   needs 1.15 s on the mountain and does not get there in 10 s on the other two maps,
   because it computes 2 to 5 times as many surface lengths.

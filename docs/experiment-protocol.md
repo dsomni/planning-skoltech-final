@@ -54,7 +54,7 @@ counters at the moment it is emitted.
   MotionBenchMaker scene and index) and stores it in the run metadata.
 - Development queries and held-out queries are separate lists. Tuning happens
   only on development queries.
-- Use 3 seeds for integration pilots (the three cost notebooks) and 20+ for reported comparisons. Pair seeds
+- Use 3 seeds for integration pilots and 20+ for reported comparisons (the three cost notebooks now use 20). Pair seeds
   across planners within the same implementation; do not pair seeds across
   Python and C++ implementations (different RNG streams).
 
