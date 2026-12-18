@@ -26,7 +26,7 @@ store the true cost.
   time limit no longer ends early after 1000 useless samples (two tests). Ran all studies
   of the paper again with the fix ([`scripts/rerun_connect_fix.py`](../scripts/rerun_connect_fix.py),
   results in [`results/frozen/connect_fix/`](../results/frozen/connect_fix/)).
-- Wrote the [final paper](../report/final/main.pdf) with the team.
+- Wrote the [final paper](../report/final/Reproducing_and_Extending_AORRTC_Costs__Ingredients__Bounds__and_Path_Seeding.pdf) with the team.
 
 The tables below are from before the CONNECT fix. The final numbers are in Tables II and
 IV of the paper. The conclusions of the ablation did not change; on the moonwalker maps,

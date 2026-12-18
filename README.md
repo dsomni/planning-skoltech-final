@@ -17,7 +17,7 @@ The neighbour-metric and clearance sweeps remain separate work.
 
 ## Final report and slides
 
-- **Paper:** [`report/final/main.pdf`](report/final/main.pdf) (IEEE conference style, LaTeX source in
+- **Paper:** [`report/final/Reproducing_and_Extending_AORRTC_Costs__Ingredients__Bounds__and_Path_Seeding.pdf`](report/final/Reproducing_and_Extending_AORRTC_Costs__Ingredients__Bounds__and_Path_Seeding.pdf) (IEEE conference style, LaTeX source in
   [`report/final/`](report/final/README.md)). It covers the cost accounting of AORRTC, a stop for a repeated
   step in CONNECT, the ablation of four ingredients, bound relaxation, path seeding, and the PyBullet prototype.
 - **Slides:** [`materials/Reproducing_and_Extending_AORRTC_final_presentation_with_backup.pptx`](materials/Reproducing_and_Extending_AORRTC_final_presentation_with_backup.pptx).
