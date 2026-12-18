@@ -3,8 +3,7 @@
 This add-on targets the public `main` API of `dsomni/planning-skoltech-final`.
 It contains new files only; original AORRTC, its default parameters, objective,
 nearest-neighbour and collision checker are not edited. No upstream commit or
-push has been made. The full upstream repository could not be downloaded in
-ChatGPT's execution environment; the archive is an overlay, not a full clone.
+push has been made. The archive is an overlay, not a full clone.
 
 ## Install in your existing local clone
 
@@ -106,6 +105,6 @@ no theoretical optimality guarantee for the modified planner is asserted.
 ## Verification status
 
 The new Python files were compiled and isolated seeding logic was exercised
-against a small interface mock in ChatGPT's environment. Full project tests
+against a small interface mock. Full project tests
 and Panda/SE(2) benchmarks must be run in the actual local clone. No measured
 performance of the real project is claimed here.
