@@ -125,7 +125,7 @@ A third option is to use $c$ in the filter as well. This is also correct, but th
 
 \textsc{Connect} calls \textsc{Nearest} and \textsc{Extend} until the other tree is reached or a step fails. In Algorithm~1 of~\cite{wilson2025aorrtc}, \textsc{Extend} may also give the new vertex a cheaper parent. This lowers the cost of the new vertex. Because \textsc{Nearest} measures distance in configuration \emph{and} cost, the old vertex can then be the nearest one again. \textsc{Extend} makes the same step from it and adds a copy of the same vertex. Nothing stops this repetition before the time is over, and no path is found in this search.
 
-We observed this in our implementation and therefore end \textsc{Connect} when a step reaches the same configuration twice in a row. The official implementations in OMPL and VAMP~\cite{thomason2024motions} avoid the problem, because they do not search for cheaper parents inside \textsc{Connect}. All planners of our shared code base use this stop, and all results below were computed with it. \cref{sec:res-loop} shows how much it changes. % chktex 12
+We observed this in our implementation and therefore end \textsc{Connect} when a step reaches the same configuration twice in a row. The official implementations in OMPL and VAMP~\cite{thomason2024motions} avoid the problem, because they do not search for cheaper parents inside \textsc{Connect}. All planners of our shared code base use this stop. Unless we state otherwise, all their results below were computed with it. \Cref{sec:res-loop} shows how much it changes.
 
 \section{Objectives, Variants, and Policies}
 
@@ -232,6 +232,12 @@ The main difference is speed. The authors report milliseconds for their vectoriz
 
 \subsection{Objectives Beyond Path Length}\label{sec:res-objectives}
 
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{paths.pdf}
+  \caption{Panels (a)--(c) show the paths on the terrain maps ($10\times10$\,m, darker is higher, contour step 0.25\,m, black discs are obstacles); for each planner the run with the median cost is shown. \astar{} and AORRTC-r walk around the hills, and AORRTC-i minimizes the flat distance and walks over them. Panels (d)--(e) show example paths on Slalom, the best of three seeds in an earlier pilot: the path-length planner rotates through the doors (weighted cost 13.30), while \astar{} goes around the walls (11.17).}\label{fig:paths} % chktex 12
+\end{figure*}
+
 \begin{table}[t]
   \caption{Terrain: Median Surface Cost in Meters After 10\,s and Distance to the Best Known Cost (Mountain and Serpentine, 20 Seeds)}\label{tab:terrain}
   \centering
@@ -251,40 +257,22 @@ The main difference is speed. The authors report milliseconds for their vectoriz
     \bottomrule
   \end{tabular}
   \par\vspace{2pt}
-  \parbox{0.95\columnwidth}{\footnotesize\rule{0pt}{2.2ex}Labyrinth, the third map, keeps the same ordering: \cref{tab:labyrinth} in \cref{app:terrain}.}
+  \parbox{0.95\columnwidth}{\footnotesize\rule{0pt}{2.2ex}Labyrinth, the third map: \cref{tab:labyrinth} in \cref{app:terrain}.}
 \end{table}
 
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{convergence.pdf}
-  \caption{Terrain: median cost of the best path against time, with nonparametric 99\% confidence intervals (20 seeds). Solid lines store the surface cost in the trees, dashed lines do not. AORRTC-i reports only its final path.}\label{fig:convergence}
+  \caption{Terrain: median cost of the best path against time, with nonparametric 99\% confidence intervals (20 seeds). Solid lines: the search uses the exact surface cost. Dashed lines: it does not. AORRTC-i reports only its final path.}\label{fig:convergence}
 \end{figure*}
 
-\textbf{Setups.} The study compares the five planners of \cref{tab:setups} (\cref{app:setups}): the three variants of \cref{sec:gap}, the Python RRT-Connect without a cost bound, and the OMPL AORRTC (suffix \textbf{-i}). The four Python planners share the same search, collision checks, and step length, so every comparison isolates one cause: AORRTC-r against \astar{} is the stored-cost gap, \astar{} against AORRTC-rs is the price of the cheap filter, and \astar{} against AORRTC-i is the cost of ignoring the objective.
+\textbf{Setups.} We compare the six planners of \cref{tab:setups} (\cref{app:setups}): the three variants of \cref{sec:gap}, the Python RRT-Connect without a cost bound, and the two OMPL planners (suffix \textbf{-i}). RRT-Connect-i runs only on terrain, and the arm study also omits the Python RRT-Connect. The three variants share one implementation, so a comparison between them isolates one cause: AORRTC-r against \astar{} shows the effect of the stored cost, and AORRTC-rs against \astar{} shows the effect of the cheap filter. AORRTC-i against \astar{} shows what it costs to ignore the objective. The other four planners of the terrain study are variants of \astar{} with other ingredients (\cref{sec:res-ablation}).
 
-\textbf{The right objective matters most.} \cref{tab:terrain} and \cref{fig:convergence} show the terrain maps. AORRTC-i and RRT-Connect do not use the surface cost in their search, and they end 5.7\% to 20.4\% above the best known path. \astar{} stays within 1.1\% and is cheaper than both in all 60 pairs. The path-length planners even take the shorter planar routes, 12.7 to 12.8\,m against 13.3 to 13.9\,m for \astar{}, and still pay for it on the surface (\cref{fig:paths}): the integrated cost is not a monotone function of the planar length, so \astar{} walks around the hills while the length planners walk over them. % chktex 12
-% chktex 12
-\textbf{On terrain, the repair gives a small but consistent gain.} The literal version ends at most 2.0\% above the best known path. Its bound is too loose, so a search may return a path that is not cheaper. The planner still compares the exact cost of complete paths, discards such a path, and searches again. This costs time, but not correctness. \astar{} is cheaper in 56 of 60 pairs, typically by 0.35\%. % chktex 12
-% chktex 12
-\textbf{The cheap filter saves time.} \astar{} and AORRTC-rs solve the same problem, but \astar{} is cheaper in 57 of 60 pairs, typically by 1.2\%. AORRTC-rs evaluates 1.8 to 5.2 times as many surface lengths, because its filter needs one per vertex (\cref{tab:work}). On Mountain, \astar{} comes within 2\% of the best known cost after 0.29\,s and AORRTC-rs after 0.79\,s. On the other maps \astar{} needs 1.8 and 2.1\,s, and the median AORRTC-rs run does not get there in 10\,s. \cref{tab:invocations} shows the raw accounting on Mountain and Serpentine: \astar{} fires the cheap estimator about 94 million times on Mountain to cut the exact integrals from 333\,k to 55\,k, and about 42 million times on Serpentine to cut them from 147\,k to 36\,k. % chktex 12
-% chktex 12
-\begin{table}[t]
-  \caption{Cheap-Estimator ($\chat$) and True-Cost ($c$) Edge Evaluations on Moonwalker Over the Whole Budget (Mean Over the Three Pilot Seeds, 10\,s)}\label{tab:invocations}
-  \centering
-  \footnotesize
-  \begin{tabular}{@{}l rr rr@{}}
-    \toprule
-              & \multicolumn{2}{c}{Mountain} & \multicolumn{2}{c}{Serpentine}                                   \\
-    \cmidrule(lr){2-3} \cmidrule(lr){4-5}
-    Planner   & $\chat$ calls                & $c$ calls                      & $\chat$ calls & $c$ calls       \\
-    \midrule
-    \astar{}  & 93,756,626                   & \textbf{54,523 }               & 42,283,099    & \textbf{35,649} \\
-    AORRTC-rs & \textbf{0}                   & 332,911                        & \textbf{0}    & 147,073         \\
-    \bottomrule
-  \end{tabular}
-  \par\vspace{2pt}
-  \parbox{0.95\columnwidth}{\footnotesize\rule{0pt}{2.2ex}AORRTC-rs shows no cheap calls because its estimator is the exact cost. \astar{} evaluates $\chat$ for every filter candidate and integrates only accepted vertices, paths, and shortcuts. Recorded before the \textsc{Connect} stop of \cref{sec:loop}.} % chktex 12
-\end{table}
+\textbf{The right objective matters most.} \Cref{tab:terrain} and \cref{fig:convergence} show the terrain maps, and \cref{tab:labyrinth} adds the third one. AORRTC-i and RRT-Connect do not use the surface cost in their search, and they end 5.7\% to 20.4\% above the best known path. \astar{} stays within 1.1\% and is cheaper than both in all 60 pairs. Both find shorter planar routes, 12.7 to 12.8\,m against 13.3 to 13.9\,m for \astar{}, but pay for them on the surface: they walk over the hills, while \astar{} walks around them (\cref{fig:paths}).
+
+\textbf{On terrain, the repair gives a small but consistent gain.} The literal version ends at most 2.0\% above the best known path. Its bound is too loose, so a search may return a path that is not cheaper. The planner still compares the exact cost of complete paths, discards such a path, and searches again. This costs time, but not correctness. \astar{} is cheaper in 56 of 60 pairs, typically by 0.35\%.
+
+\textbf{The cheap filter saves time.} \astar{} and AORRTC-rs solve the same problem, but \astar{} is cheaper in 57 of 60 pairs, typically by 1.2\%. AORRTC-rs evaluates 1.8 to 5.2 times as many surface lengths, because its filter needs one per vertex (\cref{tab:work}). On Mountain, \astar{} comes within 2\% of the best known cost after 0.29\,s and AORRTC-rs after 0.79\,s. On the other maps \astar{} needs 1.8 and 2.1\,s, and the median AORRTC-rs run does not get there in 10\,s. In exchange, the filter of \astar{} evaluates $\chat$ very often, about 94 million times per run on Mountain in an earlier pilot with three seeds.
 
 \begin{table}[t]
   \caption{Terrain: Time to Come Within 2\% of the Best Known Cost and Number of Surface-Length Evaluations (Medians Over 20 Seeds)}\label{tab:work}
@@ -306,10 +294,10 @@ The main difference is speed. The authors report milliseconds for their vectoriz
   \parbox{0.95\columnwidth}{\footnotesize\rule{0pt}{2.2ex}M/S/L = Mountain/Serpentine/Labyrinth. Never = not within 10\,s. Surface lengths: evaluations of the true surface cost over the whole budget, including path scoring and shortcutting for all setups, one per stored vertex for \astar{} and AORRTC-rs, and one per filter candidate for AORRTC-rs. AORRTC-r charges the cheap bound for every stored edge, so it pays the exact cost only for scoring and shortcutting. First-path times and the OMPL planners: \cref{tab:workfull} in \cref{app:setups}.}
 \end{table}
 
-\textbf{In $SE(2)$ the repair is important.} On Slalom (\cref{tab:pilots} in \cref{app:se2}), the map offers two routes. The short one passes through two doors that are 1.1\,m wide, narrower than the 1.2\,m long side of the piano, so it needs rotations; the way around the wall ends is longer but needs none. The path-length planner takes the doors and pays for the rotations. \astar{} and AORRTC-rs find the longer way around, which is about 20\% cheaper under the true cost (\cref{fig:paths}d--e). The literal version costs 17\% more than \astar{} and is worse in all 20 pairs. The rotation weight of the true cost is six times that of the lower bound, so the stored costs are much too low here. $\chat$ and $c$ are equally fast to compute on this task, so AORRTC-rs has no disadvantage. The wrapped angle needs no change in the planner, only a suitable distance and interpolation. % chktex 12
-% chktex 12
-\textbf{On the arm the repair makes no clear difference.} The path-length planner is worse than \astar{} in 17 of 20 pairs, although it has almost the same length in joint space. This shows again that a short joint path is not always a short tool path, and that the joint-space length is not even a lower bound of this cost (\cref{fig:audit}). \astar{} and AORRTC-r are almost equal: \astar{} is cheaper in 11 of 20 pairs. AORRTC-rs is the weakest exact-costing setup (7.08 against 6.41 for \astar{}), because on this objective its filter pays a 16-node quadrature at every candidate vertex, whereas \astar{} filters with the cheap endpoint chord (\cref{app:objectives}). Both comparisons use a single query, so they show an effect but not its general size. AORRTC-i returned a valid path in 18 of 20 runs on Slalom, and on the arm it ran past its limit (median 49\,s instead of 12\,s). Neither fact changes the ranking, because its cost is higher in both cases. % chktex 12
-% chktex 12
+\textbf{In $SE(2)$ the repair is important.} On Slalom (\cref{tab:pilots} in \cref{app:se2}), the map offers two routes. The short one passes through two doors that are 1.1\,m wide, narrower than the 1.2\,m long side of the piano, so it needs rotations; the way around the wall ends is longer but needs none. The path-length planner AORRTC-i takes the doors in all of its valid runs and pays for the rotations. \astar{} and AORRTC-rs find the longer way around, which is about 20\% cheaper under the true cost (\cref{fig:paths}d--e, \cref{fig:tradeoff}). The literal version costs 17\% more than \astar{} and is worse in all 20 pairs. The rotation weight of the true cost is six times that of the lower bound, so the stored costs are much too low here. $\chat$ and $c$ are equally fast to compute on this task, so AORRTC-rs has no disadvantage. The wrapped angle needs no change in the planner, only a suitable distance and interpolation.
+
+\textbf{On the arm the repair makes no clear difference.} The path-length planner is worse than \astar{} in 17 of 20 pairs, although it has almost the same length in joint space. This shows again that a short joint path is not always a short tool path, and that the joint-space length is not even a lower bound of this cost (\cref{fig:audit}). \astar{} and AORRTC-r are almost equal: \astar{} is cheaper in 11 of 20 pairs. AORRTC-rs also stores $c$ but ends at 7.08, against 6.41 for \astar{}. A likely reason is that its filter needs a 16-node quadrature for every candidate vertex, whereas \astar{} filters with the cheap distance between the end poses (\cref{app:objectives}). The comparisons on Slalom and on the arm use a single query each, so they show an effect but not its general size. AORRTC-i returned a valid path in 18 of 20 runs on Slalom, and on the arm it ran past its limit (median 49\,s instead of 12\,s). Neither fact changes the ranking, because its cost is higher in both cases. % chktex 12
+
 \subsection{What the Repeated Step Changes}\label{sec:res-loop}
 
 We first ran the studies without the stop of \cref{sec:loop}. The repeated step then changed two results so much that we would have drawn wrong conclusions.
@@ -394,7 +382,7 @@ All policies are applied to \astar. \Cref{tab:bound} shows that the original sch
 
 \textbf{Restarting is the larger problem.} Strict batches use the same bound as the original schedule and only add the restarts. This alone raises the cost by 4\% to 6\% on the terrain maps and by 33\% on Slalom (paired medians), and it loses all 80 pairs on these maps. On the arm, half of the pairs are ties. A plausible explanation is that a bounded search needs large trees before it finds a path through a narrow part of the space, and a restart throws them away. We tested only one batch size. Without the second control, we would have blamed the relaxation for this loss.
 
-\textbf{Less time does not change the answer.} We repeated the study with limits of 0.1\,s, 1\,s, and 1000 extension attempts. The last limit does not depend on the speed of the machine. The only gain against strict batches is on Mountain, with 0.35\% after 1\,s and 0.27\% after 1000 attempts. The adaptive policy still loses all 120 terrain pairs against the original schedule at these two limits, by 3\% to 10\%. On the arm it loses 18 of 20 pairs after 1000 attempts. After 0.1\,s, there is no median difference on terrain, and only 2 of 280 runs have solved the other two tasks.
+\textbf{Less time does not change the answer.} We repeated the study with limits of 0.1\,s, 1\,s, and 1000 extension attempts. The last limit does not depend on the speed of the machine. The only reliable gain against strict batches is on Mountain, with 0.35\% after 1\,s and 0.27\% after 1000 attempts. The adaptive policy still loses all 120 terrain pairs against the original schedule at these two limits, by 3\% to 10\%. On the arm it loses 18 of 20 pairs after 1000 attempts. After 0.1\,s, there is no median difference on terrain, and only 2 of 280 runs have solved the other two tasks.
 
 \subsection{Does the Best Path Help the Next Search?}\label{sec:res-seeding}
 
@@ -459,12 +447,11 @@ D.~Beresnev: software framework, cost accounting, objectives. W.~Hengsritawat: a
 \bibliographystyle{IEEEtran}
 \bibliography{references}
 
-\clearpage
 \appendices{}
 
 \section{Planner Setups and Work Counts}\label[appendix]{app:setups}
 
-The cost experiments of \cref{sec:res-objectives} compare the five setups of \cref{tab:setups}. The four Python planners share one implementation of the search, the same collision checks, and the step length of 0.5; they differ only in what they charge for a new edge and what their \textsc{Nearest} filter evaluates. The OMPL reference is kept separate: its adapter exposes only the final path, its internal cost calls are not instrumented, and it records one solution event instead of an anytime trace.
+The cost experiments of \cref{sec:res-objectives} compare the six setups of \cref{tab:setups}. The three AORRTC variants in Python share one implementation of the search; they differ only in what they charge for a new edge and what their \textsc{Nearest} filter evaluates. The Python RRT-Connect uses the same collision checks, step length (0.5), and shortcutting, but it stops after its first path. The OMPL planners are kept separate: their internal cost calls are not instrumented, and AORRTC-i exposes only its final path.
 
 \begin{table}[t]
   \caption{Setups of the Cost Experiments}\label{tab:setups}
@@ -479,21 +466,22 @@ The cost experiments of \cref{sec:res-objectives} compare the five setups of \cr
     AORRTC-rs   & Python & $c$         & $c$         \\
     RRT-Connect & Python & $c$         & none        \\
     AORRTC-i    & OMPL   & length      & length      \\
+    RRT-Connect-i & OMPL & length      & none        \\
     \bottomrule
   \end{tabular}
   \par\vspace{2pt}
-  \parbox{0.95\columnwidth}{\footnotesize\rule{0pt}{2.2ex}Stored cost: what a new vertex is charged for its edge (\cref{sec:gap}). Edge filter: what \textsc{Nearest} evaluates per candidate. AORRTC-i is the stock OMPL planner; it optimizes and reports only the path length.}
+  \parbox{0.95\columnwidth}{\footnotesize\rule{0pt}{2.2ex}Stored cost: what a new vertex is charged for its edge (\cref{sec:gap}). Edge filter: what \textsc{Nearest} evaluates per candidate. RRT-Connect stores $c$ but does not use it in its search. The OMPL planners are unmodified and know only the path length; we recompute the cost of their paths.}
 \end{table}
 
-Four comparisons isolate one cause each:
+Four comparisons answer one question each:
 \begin{itemize}
   \item AORRTC-r against \astar{}: both filter with $\chat$, but one stores $\chat$ and the other $c$. The difference is the stored-cost gap of \cref{sec:gap}.
   \item \astar{} against AORRTC-rs: both store $c$, but one filters with $\chat$ and the other with $c$. The difference is the price of the cheap filter.
-  \item \astar{} against AORRTC-i: the OMPL planner optimizes path length, and its path is rescored with the true objective. The difference is the cost of ignoring the objective.
+  \item \astar{} against AORRTC-i: the OMPL planner optimizes path length, and its path is rescored with the true objective. The difference is mainly the cost of ignoring the objective, although the implementation also differs.
   \item \astar{} against RRT-Connect: the Python RRT-Connect has no cost bound. The difference is what the anytime search adds over one feasible path.
 \end{itemize}
 
-\Cref{tab:workfull} lists the complete measurements behind \cref{tab:work} of the main text, adding the first-path times and the two OMPL planners. Three readings. First, the cheap filter is what buys the time: on Mountain, AORRTC-rs computes 5.2 times as many surface lengths as \astar, and the median AORRTC-rs run never comes within 2\% of the best known cost, whereas \astar{} gets there after 0.29\,s. Second, AORRTC-r pays the exact cost only for scoring and shortcutting, because it charges the cheap bound for every stored edge; its low count does not mean good paths. Third, the counts of the OMPL planners count only the adapter-level path scorings, so they are not comparable with the Python search.
+\Cref{tab:workfull} lists the complete measurements behind \cref{tab:work} of the main text, adding the first-path times and the two OMPL planners. It shows three things. First, the cheap filter saves time: on Mountain, AORRTC-rs computes 5.2 times as many surface lengths as \astar{} and comes within 2\% of the best known cost after 0.79\,s instead of 0.29\,s. On the other two maps, the median AORRTC-rs run never gets there. Second, AORRTC-r pays the exact cost only for scoring and shortcutting, because it charges the cheap bound for every stored edge; its low count does not mean good paths. Third, the counts of the OMPL planners count only the adapter-level path scorings, so they are not comparable with the Python search.
 
 \begin{table*}[t]
   \caption{Terrain: Speed and Work of All Six Setups (Medians Over 20 Seeds; M = Mountain, S = Serpentine, L = Labyrinth)}\label{tab:workfull}
@@ -520,13 +508,6 @@ Four comparisons isolate one cause each:
   \end{minipage}
 \end{table*}
 
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=0.49\textwidth]{accounting_mountain.png}\hfill
-  \includegraphics[width=0.49\textwidth]{accounting_serpentine.png}
-  \caption{Where the budget of the two exact-costing setups goes on Mountain (left) and Serpentine (right): work over the whole budget, mean $\pm$ sample std over the three pilot seeds. The exact filter of AORRTC-rs costs several times the work of the cheap filter of \astar.}\label{fig:accounting}
-\end{figure*}
-
 \section{The Three Objectives in Detail}\label[appendix]{app:objectives}
 
 All three objectives of \cref{sec:objectives} are additive, non-negative, and symmetric, which is what the safety argument of \cref{sec:gap} needs. This appendix lists the remaining assumptions and the implementation details.
@@ -547,7 +528,7 @@ All three objectives of \cref{sec:objectives} are additive, non-negative, and sy
 
 \section{Additional Terrain Results}\label[appendix]{app:terrain}
 
-Labyrinth, the densest of the three maps, keeps the ordering of \cref{tab:terrain}: \astar{} ends 1.1\% above the best known cost, and the planners that ignore the surface cost end 19.9\% to 28.8\% above it (\cref{tab:labyrinth}).
+Labyrinth is the densest of the three maps (\cref{tab:labyrinth}). As on the other two, \astar{} has the lowest median, 1.1\% above the best known cost. AORRTC-r and AORRTC-rs follow, and the three planners that do not search with the surface cost are far behind, 19.9\% to 28.8\% above the best known cost.
 
 \begin{table}[t]
   \caption{Terrain: Median Surface Cost on Labyrinth After 10\,s and Distance to the Best Known Cost (20 Seeds)}\label{tab:labyrinth}
@@ -566,37 +547,12 @@ Labyrinth, the densest of the three maps, keeps the ordering of \cref{tab:terrai
   \end{tabular}
 \end{table}
 
-\Cref{fig:anytime-planar} adds the planar-length curves to the surface-cost curves of \cref{fig:convergence}: the length planners keep the shortest planar routes on all three maps and still end with the highest surface cost.
+\Cref{fig:tradeoff}a--c compares the surface cost with the planar length for every run. In the median, AORRTC-i and RRT-Connect return the shortest planar routes, but not the cheapest ones. The \astar{} routes are 4\% to 9\% longer on the plane than those of AORRTC-i, but 6\% to 16\% cheaper on the surface.
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.325\textwidth]{anytime_mountain_planar.png}\hfill
-  \includegraphics[width=0.325\textwidth]{anytime_serpentine_planar.png}\hfill
-  \includegraphics[width=0.325\textwidth]{anytime_labyrinth_planar.png}
-  \caption{Best planar path length over time on the terrain maps. Three-seed pilot study of the cost notebooks (10\,s per run), recorded before the \textsc{Connect} stop of \cref{sec:loop}; the surface-cost curves of the repaired planner at 20 seeds are in \cref{fig:convergence}.}\label{fig:anytime-planar}
-\end{figure*}
-
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=0.49\textwidth]{anytime_labyrinth_terrain.png}\hfill
-  \includegraphics[width=0.49\textwidth]{anytime_labyrinth_planar.png}
-  \caption{Labyrinth, both views over time: terrain cost (left) and planar length (right). Same three-seed pilot study as in \cref{fig:anytime-planar}. AORRTC-r stalls on its first path in both views --- the repeated step of \cref{sec:res-loop}; with the stop, its median reaches 14.68 (\cref{tab:labyrinth}).}\label{fig:anytime-labyrinth}
-\end{figure*}
-
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=0.27\textwidth]{labyrinth_path_aorrtc-i.png}
-  \includegraphics[width=0.27\textwidth]{labyrinth_path_aorrtc-r.png}
-  \includegraphics[width=0.27\textwidth]{labyrinth_path_aorrtc-rs.png}\\[2pt]
-  \includegraphics[width=0.27\textwidth]{labyrinth_path_aorrtc_star.png}
-  \includegraphics[width=0.27\textwidth]{labyrinth_path_rrt-connect.png}
-  \caption{Labyrinth: best path of each setup (titles give the terrain cost and the planar length of the run). Same three-seed pilot study as in \cref{fig:anytime-planar}. \astar{} threads between the hills; the path-length planners take shorter planar routes over steeper ground.}\label{fig:labyrinth-paths} % chktex 12
-\end{figure*}
-
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=\textwidth]{paths.pdf}
-  \caption{Panels (a)--(c) show the paths on the terrain maps ($10\times10$\,m, darker is higher, contour step 0.25\,m, black discs are obstacles); for each planner the run with the median cost is shown. \astar{} and AORRTC-r walk around the hills, and AORRTC-i minimizes the flat distance and walks over them. Panels (d)--(e) show example paths on Slalom: the path-length planner rotates through the doors (weighted cost 13.30), while \astar{} goes around the walls (11.17).}\label{fig:paths} % chktex 12
+  \includegraphics[width=\textwidth]{tradeoff.pdf}
+  \caption{True cost against path length for the final path of every run (20 seeds per planner). Lower is better. (a)--(c) Surface cost and planar length on the terrain maps. (d) Rotation-weighted cost and length with unit weight on Slalom; the group on the left takes the short route through the doors. Two failed runs of AORRTC-i are not shown. (e) End-effector cost and joint-space length on the arm.}\label{fig:tradeoff}
 \end{figure*}
 
 \section{Piano and End-Effector Results}\label[appendix]{app:se2}
@@ -615,39 +571,13 @@ Labyrinth, the densest of the three maps, keeps the ordering of \cref{tab:terrai
     AORRTC-rs   & \textbf{11.47}                      & 11.25                                   & 7.08          & \textbf{4.08} \\
     AORRTC-r    & 13.59                               & 12.22                                   & \textbf{6.32} & 4.48          \\
     AORRTC-i    & 14.64                               & \textbf{8.36}                           & 7.22          & 4.14          \\
-    RRT-Connect & 20.48                               & 12.51                                   & ---           & \textendash{} \\
+    RRT-Connect & 20.48                               & 12.51                                   & ---           & ---           \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-For Slalom, \cref{fig:piano-anytime} shows both objectives over time and \cref{fig:piano-paths} the best path of each setup: \astar{} and AORRTC-rs reach the rotation-cheaper bypass, while the path-length planners rotate through the doors.
+On Slalom (\cref{fig:tradeoff}d), all 18 valid runs of AORRTC-i take the short route through the doors. It is the shortest in the configuration space, but its rotations make it expensive. The paths of the Python planners are clearly longer, except in one run of RRT-Connect. \astar{} and AORRTC-rs go around the walls and rotate little on the way, so their paths are the cheapest.
 
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=0.49\textwidth]{anytime_piano_weighted.png}\hfill
-  \includegraphics[width=0.49\textwidth]{anytime_piano_unit.png}
-  \caption{Slalom over time: best rotation-weighted cost (left) and best unit-weight configuration-space length (right). Three-seed pilot study (10\,s), recorded before the \textsc{Connect} stop of \cref{sec:loop}. \astar{} and AORRTC-rs reach the bypass; the path-length planners keep the shorter, rotation-heavy door route.}\label{fig:piano-anytime} % chktex 12
-\end{figure*}
-
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=0.49\textwidth]{anytime_panda_objective.png}\hfill
-  \includegraphics[width=0.49\textwidth]{anytime_panda_original.png}
-  \caption{Panda \emph{table pick} over time: best end-effector cost (left) and best unweighted joint-space length (right). Three-seed pilot study (12\,s), recorded before the \textsc{Connect} stop of \cref{sec:loop}. Minimising the joint length does not minimise the tool motion: AORRTC-i ends with the shortest joint path but the highest cost.}\label{fig:panda-anytime}
-\end{figure*}
-
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=0.22\textwidth]{piano_path_aorrtc-i.png}
-  \includegraphics[width=0.22\textwidth]{piano_path_aorrtc-r.png}
-  \includegraphics[width=0.22\textwidth]{piano_path_aorrtc-rs.png}\\[2pt]
-  \includegraphics[width=0.22\textwidth]{piano_path_aorrtc_star.png}
-  \includegraphics[width=0.22\textwidth]{piano_path_rrt-connect.png}
-  \caption{Slalom: best path of each setup in the three-seed pilot study. \astar{} and AORRTC-rs go around the walls; the path-length planners rotate through the doors.}\label{fig:piano-paths} % chktex 12
-\end{figure*}
-
-For the arm, \cref{fig:panda-anytime} shows the end-effector cost against the unweighted joint-space length over time: the shortest joint paths do not give the shortest tool motion. The frozen repository stores one path video per setup instead of still images.
-
-
+On the arm (\cref{fig:tradeoff}e), a short joint path is not always a short tool path. AORRTC-rs and AORRTC-i have the shortest joint paths in the median but the highest end-effector costs.
 
 \end{document}

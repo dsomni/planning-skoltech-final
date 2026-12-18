@@ -24,6 +24,7 @@ def rows(label):
             .replace("$", "")
             .replace(r"\%", "")
             .replace(r"\,s", "")
+            .replace("---", "--")
             .strip()
             for c in line.split("&")
         ]
@@ -149,11 +150,4 @@ for label, groups in (("tab:work", all_groups[1:]), ("tab:workfull", all_groups)
                         float(str(value).replace(",", "")),
                     )
 
-# Main text: cheap-estimator and true-cost edge evaluations of the cost notebooks (pilot study).
-pilots = FIXED.parent
-for m, first in (("mountain", 0), ("serpentine", 2)):
-    d = pd.read_csv(pilots / f"moonwalker_cost_{m}" / "total_counts.csv").set_index("label")
-    for planner, cells in rows("tab:invocations").items():
-        check((planner, m, "cheap"), cells[first].replace(",", ""), d.cheap_mean[planner])
-        check((planner, m, "true"), cells[first + 1].replace(",", ""), d.true_mean[planner])
 print(f"{checked} numbers checked, {bad} mismatches")

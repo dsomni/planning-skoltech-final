@@ -1,6 +1,6 @@
 """Figures of the paper. Run from anywhere with the Python of the team repository.
 
-Convergence, ablation and relaxation are drawn from the saved results in results/frozen/connect_fix/. The path
+Convergence, trade-off, ablation and relaxation are drawn from the saved results in results/frozen/connect_fix/. The path
 panels reuse the pixels of saved figures; only the labels are set again in a readable size.
 """
 import json
@@ -97,6 +97,34 @@ def convergence():
     save(fig, "convergence")
 
 
+def tradeoff():
+    """True cost against path length of every final path, one marker shape per planner."""
+    terrain = pd.read_csv(FIXED / "terrain" / "runs.csv").rename(columns={"map": "study", "planar": "length"})
+    runs = pd.concat([terrain, pd.read_csv(FIXED / "pilots.csv")])
+    runs = runs[runs.valid]
+    style = [("RRT-Connect-i", "0.6", "x"), ("RRT-Connect", "0.25", "+"), ("AORRTC-i", "C3", "D"), ("AORRTC-r", "C4", "v"),
+             ("AORRTC-rs", "C2", "s"), ("AORRTC*", "C1", "o")]
+    panels = [("mountain", "(a) Mountain", "planar length [m]"), ("serpentine", "(b) Serpentine", "planar length [m]"),
+              ("labyrinth", "(c) Labyrinth", "planar length [m]"), ("slalom", "(d) Slalom", "unit-weight length"),
+              ("table_pick", "(e) Table pick", "joint-space length")]
+    fig, axes = plt.subplots(1, 5, figsize=(7.16, 1.95))
+    for ax, (study, title, xlabel) in zip(axes, panels, strict=True):
+        for planner, colour, marker in style:
+            d = runs[(runs.study == study) & (runs.planner == planner)]
+            line = {"mew": 0.8} if marker in "x+" else {"mec": "white", "mew": 0.3}
+            ax.plot(d.length, d.cost, marker, color=colour, ms=3.6, alpha=0.85, **line)
+        ax.set(title=title, xlabel=xlabel)
+        ax.xaxis.set_major_locator(MaxNLocator(4))
+        ax.yaxis.set_major_locator(MaxNLocator(5))
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.grid(alpha=0.25, lw=0.5)
+    axes[0].set_ylabel("true cost")
+    handles = [Line2D([], [], color=c, marker=m, ls="", ms=4, label=n + (" (OMPL)" if n.endswith("-i") else "")) for n, c, m in style[::-1]]
+    fig.subplots_adjust(left=0.05, right=0.995, top=0.9, bottom=0.33, wspace=0.28)
+    fig.legend(handles=handles, loc="lower center", ncols=6, frameon=False, columnspacing=1.2, handletextpad=0.2)
+    save(fig, "tradeoff")
+
+
 def ablation():
     f = pd.read_csv(FIXED / "ablation.csv")
     f["cost"] = f.cost.fillna(np.inf)
@@ -143,5 +171,6 @@ def relaxation():
 if __name__ == "__main__":
     paths()
     convergence()
+    tradeoff()
     ablation()
     relaxation()
